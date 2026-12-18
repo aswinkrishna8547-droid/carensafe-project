@@ -95,10 +95,10 @@ button { cursor: pointer; }
 .rating { height: 12px; display: flex; align-items: center; gap: 4px; font-size: 0.6875rem; }
 .rating span { color: #efa91c; letter-spacing: 0; }
 .rating small { color: var(--muted); font-size: 0.625rem; }
-.card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin-top: 4px; }
+.card-bottom { display: flex; align-items: stretch; flex-direction: column; gap: 5px; margin-top: 4px; }
 .card-bottom > strong { color: var(--ink); font-size: 0.75rem; white-space: nowrap; }
-.card-actions { display: flex; align-items: center; gap: 3px; }
-.card-actions .btn { min-height: 19px; padding: 3px 5px; border-radius: 5px; font-size: 0.625rem; white-space: nowrap; }
+.card-actions { width: 100%; display: flex; align-items: center; gap: 3px; }
+.card-actions .btn { flex: 1; min-height: 28px; padding: 3px 5px; border-radius: 5px; font-size: 0.625rem; white-space: nowrap; }
 
 .home-promos { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; padding: 0 8px 7px; }
 .promo-tile { position: relative; min-width: 0; height: clamp(260px,28vw,520px); overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; text-align: left; color: var(--ink); background: linear-gradient(110deg,#f0e9ff,#faf7ff); border: 1px solid #e6ddfa; border-radius: 8px; }
@@ -204,6 +204,18 @@ button { cursor: pointer; }
 .payment-strip b:nth-of-type(2) { color: #1c3e8b; }
 .payment-strip b:nth-of-type(3) { color: #ec4d25; }
 .empty-cart { padding: 70px 0; text-align: center; color: var(--muted); }
+.route-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #fff; }
+.route-toolbar button { padding: 5px 8px; border: 0; color: var(--purple); background: transparent; font-weight: 700; }
+.api-error, .form-error { margin: 10px 14px; padding: 10px 12px; border: 1px solid #efb4b4; border-radius: 6px; color: #8c1d1d; background: #fff2f2; }
+.customer-review, .admin-order, .admin-review { margin: 10px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.review-form-section { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.address-form textarea, .address-form select, .admin-fulfillment-form select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); font: inherit; }
+.address-form label { display: grid; gap: 6px; color: var(--ink); }
+.form-error { margin: 8px 0; }
+.admin-key-form, .admin-fulfillment-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-key-form input, .admin-fulfillment-form input, .admin-fulfillment-form select { min-width: 160px; flex: 1; min-height: 38px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); font: inherit; }
+.shipping-updates { display: grid; gap: 6px; padding-left: 22px; color: var(--muted); }
+.tracking-page, .orders-page, .reviews-page, .admin-page { min-height: 55vh; }
 
 .extra-products { padding-top: 5px; }
 .info-page { min-height: 600px; max-width: 980px; margin: 0 auto; padding: 18px 22px 48px; }
@@ -258,8 +270,9 @@ button { cursor: pointer; }
   .hero { height: 220px; aspect-ratio: auto; }
   .hero-content { width: 62%; padding-left: 16px; }
   .hero h1 { font-size: clamp(1.375rem,3.2vw,1.875rem); }
+  .hero-art img { object-fit: cover; object-position: right center; }
   #value-packs.catalog-section { grid-template-columns: 1fr; }
-  .value-banner { min-height: 130px; }
+  .value-banner { display: none; }
   .card-media { height: auto; aspect-ratio: 3 / 2; }
   .card-actions { gap: 2px; }
   .card-actions .btn { padding-inline: 4px; }
@@ -286,8 +299,10 @@ button { cursor: pointer; }
   .product-grid { gap: 5px; }
   .card-body { padding: 5px; }
   .card-body h3 { font-size: 0.625rem; }
-  .card-actions { flex-direction: column; }
-  .card-actions .btn { min-height: 17px; }
+  .card-bottom { align-items: stretch; flex-direction: column; gap: 5px; }
+  .card-bottom > strong { text-align: left; }
+  .card-actions { width: 100%; flex-direction: row; }
+  .card-actions .btn { min-width: 0; flex: 1; min-height: 28px; padding-inline: 2px; font-size: clamp(0.5rem,2.2vw,0.625rem); }
   .testimonial-controls { right: 6%; }
   .testimonials blockquote { max-width: 85%; }
   .footer { padding: 12px; }

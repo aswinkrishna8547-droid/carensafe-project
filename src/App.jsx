@@ -1,62 +1,27 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { PRODUCTS } from "./catalog.js";
+import { api, jsonBody } from "./api.js";
+import { AdminPage, CheckoutPage, LoginPage, OrdersPage, ProductListingPage, ReviewsOverviewPage } from "./pages.jsx";
 
-const ABSORPTION_FEATURE = "High-Capacity Absorption (12× More Absorption): Powered by Japanese Sumitomo SAP (Super Absorbent Polymer) and dual airlaid layers to rapidly lock in liquid and prevent wetness.";
-const COTTON_FEATURE = "Ultra-Soft Breathable Top Sheet: Made with a soft, fluffy hot-air cotton layer that minimizes friction and keeps skin dry, comfortable, and rash-free.";
-const LEAK_FEATURE = "9-Layer Leak-Lock Protection: Multi-layered design with side leakage barriers and secure wings prevents stains and twisting during daily movement.";
-const ODOR_FEATURE = "Multi-Benefit Protective Strip & Odor Control: Features an integrated protective strip and odor-control system to neutralize odors and keep you feeling fresh all day.";
-const BACKSHEET_FEATURE = "Breathable Back Sheet: Promotes airflow to reduce sweating, itching, and discomfort.";
-const SKIN_FEATURE = "Skin-Safe & Chemical-Free: Lab-tested (NABL accredited) and free from harmful dyes or chemicals. Uses skin-safe Henkel soft glue for reliable, irritation-free adhesion.";
+const INFO_PAGE_NAMES = ["about", "why", "faqs", "contact"];
 
-const PRODUCTS = [
-  {
-    id: "single-l", name: "CareNSafe Premium Sanitary Pads", length: "280 MM (28 CM)", size: "L", type: "SINGLE PACK", padCount: 10, price: 199, flow: "NORMAL FLOW", image: "/single_pack_normal.WebP",
-    tagline: "Protected by Nature & Perfected by Technology | 11-in-1 Technology | 9-Layer Everyday Protection",
-    description: "Enjoy everyday comfort, dryness, and reliable protection with CareN Safe Premium Sanitary Pads (L – 280 mm). Thoughtfully engineered with 11-in-1 advanced technology and a 9-layer protective structure, these 280 mm pads are tailored for normal menstrual flow—delivering rapid absorption, odor control, and gentle, rash-free comfort for sensitive skin.",
-    features: ["Comfortable Everyday Fit (L – 280 mm): Contoured 280 mm length provides secure, lightweight coverage for normal menstrual flow days.", ABSORPTION_FEATURE, COTTON_FEATURE, LEAK_FEATURE, ODOR_FEATURE, BACKSHEET_FEATURE, SKIN_FEATURE]
-  },
-  {
-    id: "single-xl", name: "CareNSafe Premium Sanitary Pads", length: "320 MM (32 CM)", size: "XL", type: "SINGLE PACK", padCount: 10, price: 219, flow: "MEDIUM FLOW", image: "/single_pack_medium.webp",
-    tagline: "Protected by Nature & Perfected by Technology | 11-in-1 Technology | 9-Layer Protection",
-    description: "Experience all-day comfort, hygiene, and leak-proof confidence with CareNSafe Premium Sanitary Pads. Thoughtfully engineered with 11-in-1 advanced technology and a 9-layer protective structure, these extra-large (320 mm) pads offer superior coverage and dryness for medium-flow days without irritating sensitive skin.",
-    features: ["Ultra-Soft Breathable Top Sheet: Made with a soft, fluffy hot-air cotton layer that reduces friction and keeps skin dry, comfortable, and rash-free.", ABSORPTION_FEATURE, "9-Layer Leak-Lock Protection: Multi-layered design with side leakage barriers and secure wings prevents stains and twisting during movement.", "Multi-Benefit Protective Strip & Odor Control: Features an integrated protective strip and odor-control system to neutralize odors and keep you feeling fresh.", "Breathable Back Sheet: Promotes airflow to minimize sweating, itching, and discomfort.", "Skin-Safe & Chemical-Free: Lab-tested (NABL accredited) and free from harmful chemicals or dyes. Uses skin-safe Henkel soft glue for reliable, irritation-free adhesion."]
-  },
-  {
-    id: "single-xxl", name: "CareNSafe Premium Sanitary Pads", length: "350 MM (35 CM)", size: "XXL", type: "SINGLE PACK", padCount: 10, price: 229, flow: "HEAVY FLOW", image: "/single_pack_heavy.webp",
-    tagline: "Protected by Nature & Perfected by Technology | 11-in-1 Technology | 9-Layer Heavy-Flow Protection",
-    description: "Stay worry-free on your heaviest days and nights with CareN Safe Premium XXL Sanitary Pads. Engineered with 11-in-1 advanced technology and a 9-layer protective structure, these extra-long 350 mm pads deliver maximum coverage, rapid absorption, and gentle comfort for heavy menstrual flow without irritating sensitive skin.",
-    features: ["Extra-Long XXL Coverage (350 mm): Extended length and wider back coverage designed specifically to prevent leaks during heavy flow and overnight use.", ABSORPTION_FEATURE, COTTON_FEATURE, LEAK_FEATURE, "Multi-Benefit Protective Strip & Odor Control: Features an integrated protective strip and odor-control system to neutralize odors and maintain all-day freshness.", BACKSHEET_FEATURE, SKIN_FEATURE]
-  },
-  {
-    id: "value-l", name: "CareNSafe Premium Sanitary Pads", length: "280 MM (28 CM)", size: "L", type: "VALUE PACK", padCount: 40, price: 699, flow: "NORMAL FLOW", image: "/value_pack_L.WebP",
-    tagline: "Best-Value Everyday Protection | Protected by Nature & Perfected by Technology | 9-Layer Leak-Lock Protection",
-    description: "Stock up on reliable, everyday comfort with the CareN Safe Premium Sanitary Pads 40-Pad Value Pack (Large – 280 mm). Designed for regular flow days and multi-cycle convenience, this bulk pack includes 40 individually wrapped pads crafted with 11-in-1 advanced technology and a 9-layer protective structure. Featuring an ultra-soft hot-air cotton top sheet and high-capacity Japanese Sumitomo SAP, each pad locks away wetness quickly while keeping sensitive skin dry, breathable, and rash-free all day.",
-    features: ["High-Value 40-Pad Bulk Pack: Convenient multi-cycle pack ideal for stocking up at home or sharing with family.", "Everyday Large (L – 280 mm) Fit: Contoured 280 mm length provides comfortable, secure coverage for light-to-regular menstrual flow.", ABSORPTION_FEATURE, "Ultra-Soft Hot-Air Cotton Top Sheet: Gentle, breathable surface minimizes friction and helps prevent rashes and irritation.", LEAK_FEATURE, "Multi-Benefit Protective Strip & Odor Control: Neutralizes odors and promotes lasting freshness throughout the day.", "Breathable Back Sheet & Skin-Safe Glue: Promotes airflow to reduce sweating and uses skin-friendly Henkel soft glue for reliable, irritation-free wear."]
-  },
-  {
-    id: "value-xl", name: "CareNSafe Premium Sanitary Pads", length: "320 MM (32 CM)", size: "XL", type: "VALUE PACK", padCount: 40, price: 699, flow: "MEDIUM FLOW", image: "/value_pack_XL.WebP",
-    tagline: "Best-Value All-Day Protection | Protected by Nature & Perfected by Technology | 9-Layer Leak-Lock Protection",
-    description: "Stock up on superior all-day comfort and leak-proof confidence with the CareN Safe Premium Sanitary Pads 40-Pad Value Pack (XL – 320 mm). Designed for medium-flow days and multi-cycle convenience, this bulk pack includes 40 individually wrapped extra-large pads engineered with 11-in-1 advanced technology and a 9-layer protective structure. Featuring an ultra-soft hot-air cotton top sheet and high-capacity Japanese Sumitomo SAP, each pad locks away wetness quickly while keeping sensitive skin dry, breathable, and rash-free.",
-    features: ["High-Value 40-Pad Bulk Pack: Convenient multi-cycle pack ideal for stocking up at home or sharing with family.", "Extra-Large (XL – 320 mm) Coverage: Extended 320 mm length offers added protection and security for medium menstrual flow.", ABSORPTION_FEATURE, "Ultra-Soft Hot-Air Cotton Top Sheet: Gentle, breathable surface minimizes friction and helps prevent rashes and irritation.", LEAK_FEATURE, "Multi-Benefit Protective Strip & Odor Control: Neutralizes odors and promotes lasting freshness throughout the day.", "Breathable Back Sheet & Skin-Safe Glue: Promotes airflow to reduce sweating and uses skin-friendly Henkel soft glue for reliable, irritation-free wear."]
-  },
-  {
-    id: "value-xxl", name: "CareNSafe Premium Sanitary Pads", length: "350 MM (35 CM)", size: "XXL", type: "VALUE PACK", padCount: 40, price: 699, flow: "HEAVY FLOW", image: "/value_pack_XXL.WebP",
-    tagline: "Best-Value Heavy-Flow & Overnight Protection | Protected by Nature & Perfected by Technology | 9-Layer Leak-Lock Protection",
-    description: "Stock up on maximum overnight and heavy-flow protection with the CareN Safe Premium Sanitary Pads 40-Pad Value Pack (XXL – 350 mm). Designed for heavy menstrual flow and multi-cycle convenience, this bulk pack includes 40 individually wrapped extra-long pads engineered with 11-in-1 advanced technology and a 9-layer protective structure. Featuring an ultra-soft hot-air cotton top sheet and high-capacity Japanese Sumitomo SAP, each 350 mm pad rapidly locks away heavy flow while keeping sensitive skin dry, breathable, and rash-free all day and night.",
-    features: ["High-Value 40-Pad Bulk Pack: Convenient multi-cycle pack ideal for stocking up at home or sharing with family.", "Extra-Long XXL Coverage (350 mm): Extended length and wider back coverage designed specifically to prevent leaks during heavy flow and overnight use.", "High-Capacity Absorption (12× More Absorption): Powered by Japanese Sumitomo SAP (Super Absorbent Polymer) and dual airlaid layers to instantly absorb and lock away heavy flow.", "Ultra-Soft Hot-Air Cotton Top Sheet: Gentle, breathable surface minimizes friction and helps prevent rashes and irritation.", "9-Layer Leak-Lock Protection: Multi-layered design with side leakage barriers and secure wings prevents stains and twisting during movement.", "Multi-Benefit Protective Strip & Odor Control: Neutralizes odors and promotes lasting freshness throughout the day and night.", "Breathable Back Sheet & Skin-Safe Glue: Promotes airflow to reduce sweating and uses skin-friendly Henkel soft glue for reliable, irritation-free wear."]
-  },
-  {
-    id: "family", name: "CareNSafe Premium Sanitary Pads", length: "280 MM / 320 MM / 350 MM", size: "L / XL / XXL", type: "FAMILY PACK", padCount: 40, price: 699, flow: "NORMAL, MEDIUM, HEAVY FLOW", image: "/family_pack_L_XL_XXL.WebP",
-    tagline: "Complete Cycle Coverage | Protected by Nature & Perfected by Technology | 9-Layer Protection",
-    description: "Get complete, customized protection for every stage of your menstrual cycle with the CareN Safe Premium Sanitary Pads Family Pack. This value pack includes 40 individually wrapped pads across three sizes (L, XL, and XXL)—giving you light-to-regular day comfort, medium-flow protection, and extra-long overnight coverage all in one convenient pack. Engineered with 9-layer leak-lock technology and a soft hot-air cotton top sheet, these pads keep you dry, fresh, and rash-free all day and night.",
-    features: ["All-in-One Cycle Convenience: Three versatile pad sizes in a single family pack to match changing flow levels throughout your period.", "High-Capacity Absorption: Powered by Japanese Sumitomo SAP (Super Absorbent Polymer) and dual airlaid layers to rapidly lock in liquid and prevent wetness.", "Ultra-Soft Hot-Air Cotton Top Sheet: Gentle, breathable top layer with side leakage protection minimizes friction and prevents rashes.", "9-Layer Leak-Lock Structure: Multi-layered design with anti-twist airlaid layers and secure wings prevents stains and shifting.", "Multi-Benefit Protective Strip & Breathable Back Sheet: Promotes airflow, reduces sweating and irritation, and helps maintain lasting freshness.", "Skin-Safe & Gentle: Free from harmful chemicals and dyes, crafted with skin-friendly materials for sensitive skin."]
-  }
-];
-
-const INFO_PAGE_NAMES = ["about", "why", "faqs"];
-
-function getPageFromHash() {
-  const route = window.location.hash.slice(1);
-  return INFO_PAGE_NAMES.includes(route) ? route : "home";
+function getPageFromPath(pathname) {
+  if (pathname === "/") return "home";
+  if (pathname === "/value-packs") return "value-packs";
+  if (pathname === "/single-packs") return "single-packs";
+  if (pathname === "/family-pack") return "family-pack";
+  if (pathname === "/reviews") return "reviews";
+  if (pathname === "/cart") return "cart";
+  if (pathname === "/checkout") return "checkout";
+  if (pathname === "/login") return "login";
+  if (pathname === "/orders") return "orders";
+  if (pathname === "/admin") return "admin";
+  if (pathname === "/about" || pathname === "/why" || pathname === "/faqs" || pathname === "/contact") return pathname.slice(1);
+  if (/^\/products\/[^/]+\/reviews$/.test(pathname)) return "product-reviews";
+  if (/^\/products\/[^/]+$/.test(pathname)) return "detail";
+  if (/^\/orders\/[^/]+$/.test(pathname)) return "order-detail";
+  return "not-found";
 }
 
 function productDisplayName(product) {
@@ -158,7 +123,6 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
       <div className="card-body">
         <span className="tag">{product.type}</span>
         <h3>{productDisplayName(product)}</h3>
-        <p className="variant">Size: {product.size} · {product.padCount} pads</p>
         <div className="rating" aria-label="No approved customer reviews yet"><span>☆ ☆ ☆ ☆ ☆</span><small>0 Reviews</small></div>
         <div className="card-bottom">
           <strong>₹{product.price}</strong>
@@ -173,13 +137,13 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
 }
 
 function InfoPage({ page, onHome }) {
-  const titles = { about: "About CareNSafe", why: "Why CareNSafe?", faqs: "Frequently Asked Questions" };
+  const titles = { about: "About CareNSafe", why: "Why CareNSafe?", faqs: "Frequently Asked Questions", contact: "Contact & Support" };
   return (
     <div id={page} className={`store-page info-page info-page-${page}`}>
       <div className="breadcrumbs"><button onClick={onHome}>Home</button><span>›</span><b>{titles[page]}</b></div>
       <header className="info-page-header">
         <span className="eyebrow">{page === "why" ? "WHY CARENSAFE?" : "CARENSAFE"}</span>
-        <h1>{page === "about" ? "Comfort and care for every cycle" : page === "why" ? "Protection that feels natural" : titles.faqs}</h1>
+        <h1>{page === "about" ? "Comfort and care for every cycle" : page === "why" ? "Protection that feels natural" : titles[page]}</h1>
         {page === "about" && <p>CareN Safe creates comfortable, breathable menstrual protection for everyday, medium-flow, and heavy-flow days.</p>}
         {page === "why" && <p>Explore the materials and protective features listed for CareN Safe sanitary pads.</p>}
       </header>
@@ -208,6 +172,12 @@ function InfoPage({ page, onHome }) {
           <details><summary>Can I shop without an account?</summary><p>Yes. You can browse products and add items to your cart as a guest. Sign-in is requested when you proceed to checkout.</p></details>
         </div>
       )}
+      {page === "contact" && (
+        <div className="info-page-panels">
+          <section><h2>Customer support</h2><p>For order and product support, use your account’s order history to check payment and shipping updates. For other support channels, add your verified business contact details before publishing.</p></section>
+          <section><h2>Order tracking</h2><p>Sign in and open your orders to view carrier details and the latest shipment updates.</p></section>
+        </div>
+      )}
       <button className="btn outline info-page-home" onClick={onHome}>Continue Shopping</button>
     </div>
   );
@@ -218,15 +188,7 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onProfile, onSearch,
   const go = id => {
     setMenuOpen(false);
     setProductsOpen(false);
-    if (INFO_PAGE_NAMES.includes(id)) {
-      onNavigate(id);
-      return;
-    }
-    onHome();
-    window.setTimeout(() => {
-      if (id === "home") window.scrollTo({ top: 0, behavior: "smooth" });
-      else document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-    }, 0);
+    onNavigate(id);
   };
   return (
     <header>
@@ -242,6 +204,7 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onProfile, onSearch,
           <button onClick={() => go("about")}>About</button>
           <button onClick={() => go("why")}>Why CareNSafe?</button>
           <button onClick={() => go("faqs")}>FAQs</button>
+          <button onClick={() => go("reviews")}>Reviews</button>
           <button onClick={() => go("contact")}>Contact</button>
         </div>
         <div className="nav-icons">
@@ -255,39 +218,66 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onProfile, onSearch,
   );
 }
 
-export default function App() {
-  const [page, setPage] = useState(getPageFromHash);
+function Storefront() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const page = getPageFromPath(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cart, setCart] = useState(() => readStored("cns-cart", []));
   const [editingCartKey, setEditingCartKey] = useState(null);
-  const [user, setUser] = useState(() => readStored("cns-user", null));
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [modal, setModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [familyDist, setFamilyDist] = useState({ L: 20, XL: 10, XXL: 10 });
   const [search, setSearch] = useState("");
-  const [orders, setOrders] = useState(() => readStored("cns-orders", []));
+  const [products, setProducts] = useState(PRODUCTS);
+  const [apiError, setApiError] = useState("");
+  const productId = location.pathname.split("/")[2];
 
-  const setPageWithRoute = nextPage => {
-    const hash = INFO_PAGE_NAMES.includes(nextPage) ? `#${nextPage}` : "";
-    const nextUrl = `${window.location.pathname}${window.location.search}${hash}`;
-    if (window.location.hash !== hash) window.history.pushState({ page: nextPage }, "", nextUrl);
-    setPage(nextPage);
+  const setPageWithRoute = (nextPage, identifier) => {
+    const paths = {
+      home: "/", "value-packs": "/value-packs", "single-packs": "/single-packs",
+      "family-pack": "/family-pack", cart: "/cart", checkout: "/checkout", login: "/login",
+      orders: "/orders", admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
+      contact: "/contact"
+    };
+    const path = nextPage === "detail" || nextPage === "product-reviews"
+      ? `/products/${encodeURIComponent(identifier || selectedProduct?.id || "family")}${nextPage === "product-reviews" ? "/reviews" : ""}`
+      : nextPage === "order-detail"
+        ? `/orders/${encodeURIComponent(identifier)}`
+        : paths[nextPage] || "/";
+    navigate(path);
+    setModal(null);
   };
 
   useEffect(() => {
-    const syncPage = () => setPage(getPageFromHash());
-    window.addEventListener("popstate", syncPage);
-    return () => window.removeEventListener("popstate", syncPage);
+    api("/api/products")
+      .then(({ products: catalogue }) => {
+        if (!Array.isArray(catalogue)) throw new Error("The product service returned an invalid catalogue.");
+        setProducts(catalogue);
+        setApiError("");
+      })
+      .catch(error => setApiError(`Product catalogue could not be refreshed: ${error.message}`));
+    api("/api/auth/me")
+      .then(({ user: currentUser }) => { setUser(currentUser); setAuthReady(true); })
+      .catch(error => {
+        setAuthReady(true);
+        if (!error.message.startsWith("Sign in") && !error.message.startsWith("Your session has expired")) setApiError(error.message);
+      });
   }, []);
-
   useEffect(() => localStorage.setItem("cns-cart", JSON.stringify(cart)), [cart]);
-  useEffect(() => localStorage.setItem("cns-user", JSON.stringify(user)), [user]);
-  useEffect(() => localStorage.setItem("cns-orders", JSON.stringify(orders)), [orders]);
+  useEffect(() => localStorage.removeItem("cns-user"), []);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [location.pathname]);
 
-  const addToCart = product => {
+  useEffect(() => {
+    const routeProduct = products.find(product => product.id === productId);
+    if (routeProduct) setSelectedProduct(routeProduct);
+  }, [productId, products]);
+
+  const addToCart = (product, { navigateToCart = true } = {}) => {
     if (product.type === "FAMILY PACK") {
       const valid = familyDist.L + familyDist.XL + familyDist.XXL === 40 &&
         Object.values(familyDist).filter(v => v >= 10).length >= 2 &&
@@ -317,63 +307,66 @@ export default function App() {
       return [...prev, { key, product, quantity: 1, distribution: product.type === "FAMILY PACK" ? { ...familyDist } : null }];
     });
     setEditingCartKey(null);
-    setPageWithRoute("cart");
+    if (navigateToCart) setPageWithRoute("cart");
     setModal(null);
   };
 
+  const navigateToCheckout = () => {
+    if (!user) navigate("/login", { state: { from: "/checkout" } });
+    else navigate("/checkout");
+  };
+
   const buyNow = product => {
-    if (product.type === "FAMILY PACK") {
-      setSelectedProduct(product);
-      setModal({ type: "family-checkout" });
-    } else {
-      addToCart(product);
-      setModal({ type: "auth", action: "checkout" });
+    if (product.type === "FAMILY PACK" &&
+        (familyDist.L + familyDist.XL + familyDist.XXL !== 40 ||
+         Object.values(familyDist).filter(value => value >= 10).length < 2 ||
+         Object.values(familyDist).some(value => value !== 0 && (value < 10 || value % 10 !== 0)))) {
+      setModal({ type: "family-error" });
+      return;
     }
+    addToCart(product, { navigateToCart: false });
+    navigateToCheckout();
   };
 
   const returnHome = () => { setEditingCartKey(null); setPageWithRoute("home"); };
-  const openDetails = product => { setEditingCartKey(null); setSelectedProduct(product); setPageWithRoute("detail"); setModal(null); };
+  const openDetails = product => { setEditingCartKey(null); setSelectedProduct(product); setPageWithRoute("detail", product.id); };
   const navigateToInfoPage = nextPage => { setEditingCartKey(null); setModal(null); setPageWithRoute(nextPage); };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return PRODUCTS;
-    return PRODUCTS.filter(p => `${p.name} ${p.size} ${p.flow} ${p.type}`.toLowerCase().includes(q));
-  }, [search]);
+    if (!q) return products;
+    return products.filter(p => `${p.name} ${p.size} ${p.flow} ${p.type}`.toLowerCase().includes(q));
+  }, [products, search]);
 
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-
-  const placeOrder = address => {
-    if (!address.fullName || !address.phone || !address.house || !address.city || !address.state || !address.pin) return false;
-    const order = {
-      id: `CNS-${Date.now().toString().slice(-8)}`,
-      date: new Date().toLocaleDateString("en-IN"),
-      items: cart,
-      total: subtotal,
-      address,
-      payment: "Razorpay pending verification",
-      status: "Order Placed"
-    };
-    setOrders(prev => [order, ...prev]);
+  const displayedProduct = productId
+    ? products.find(product => product.id === productId) || (selectedProduct?.id === productId ? selectedProduct : null)
+    : products.find(product => product.id === "family");
+  const onPaid = order => {
     setCart([]);
-    setModal({ type: "confirmation", order });
-    return true;
+    navigate(`/orders/${encodeURIComponent(order.orderNumber)}`, { replace: true });
   };
 
   const closeModal = () => setModal(null);
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else returnHome();
+  };
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart"); setModal(null);}} onProfile={() => setModal({type: user ? "profile" : "auth"})} onSearch={() => setModal({type:"search"})} onHome={returnHome} onNavigate={navigateToInfoPage} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onProfile={() => navigate(user ? "/orders" : "/login")} onSearch={() => setModal({type:"search"})} onHome={returnHome} onNavigate={navigateToInfoPage} />
 
       <main className={`site-main page-${page}`}>
+        {page !== "home" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
+        {apiError && <p className="api-error" role="alert">{apiError}</p>}
         {page === "home" ? <>
         <section className="hero" id="home">
           <div className="hero-content">
             <span className="eyebrow">PURE COTTON. REAL COMFORT.</span>
             <h1>Designed for Comfort.<br/><em>Crafted with Pure Cotton.</em></h1>
             <p>Thoughtful protection, breathable comfort, and confidence for every day of your cycle.</p>
-            <button className="btn hero-button" onClick={() => document.getElementById("value-packs")?.scrollIntoView({behavior:"smooth"})}>Explore Products <span>→</span></button>
+            <button className="btn hero-button" onClick={() => setPageWithRoute("value-packs")}>Explore Products <span>→</span></button>
           </div>
           <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" /></div>
         </section>
@@ -392,7 +385,7 @@ export default function App() {
 
         <section className="home-promos">
           <article className="promo-tile family-promo" id="family-pack">
-            <div><h2>Family Pack</h2><b>Customize Your Pack</b><p>40 Pads · Choose L, XL, XXL</p><div className="family-promo-actions"><button className="btn outline" onClick={() => openDetails(PRODUCTS.find(p=>p.id==="family"))}>Customize Pack</button><button className="btn primary" onClick={() => buyNow(PRODUCTS.find(p=>p.id==="family"))}>Book Now</button></div></div>
+            <div><h2>Family Pack</h2><b>Customize Your Pack</b><p>40 Pads · Choose L, XL, XXL</p><div className="family-promo-actions"><button className="btn outline" onClick={() => setPageWithRoute("family-pack")}>Customize Pack</button><button className="btn primary" onClick={() => setPageWithRoute("family-pack")}>Book Now</button></div></div>
             <img src="/family_pack_L_XL_XXL.WebP" alt="CareNSafe Family Pack" />
           </article>
         </section>
@@ -404,17 +397,30 @@ export default function App() {
 
         <section className="testimonials">
           <div className="testimonial-title"><span>⭐</span><b>What Our Customers Say</b></div>
-          <blockquote><p>Genuine verified-purchase reviews will appear here as they are approved.</p><footer>Reviews are shown only after purchase verification and moderation.</footer></blockquote>
-          <div className="testimonial-controls"><button aria-label="Previous testimonial">‹</button><button aria-label="Next testimonial">›</button></div>
+          <blockquote><p>Only reviews from paid, delivered orders appear after moderation.</p><footer>Verified customer feedback</footer></blockquote>
+          <button className="btn outline" onClick={() => setPageWithRoute("reviews")}>Read customer reviews</button>
         </section>
 
-        </> : page === "detail" ? <ProductDetailPage product={selectedProduct || PRODUCTS.find(p=>p.id==="family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} editing={editingCartKey !== null} /> : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={returnHome} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail");}} onCheckout={()=>setModal({type:user?"checkout":"auth",action:"checkout"})} /> : <InfoPage page={page} onHome={returnHome} />}
+        </> : page === "value-packs" ? <ProductListingPage title="Value Packs" description="40-pad packs for everyday value." products={filtered.filter(product => product.type === "VALUE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
+          : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={filtered.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
+          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
+          : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
+          : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} onLogin={() => navigate("/login", { state: { from: location.pathname } })} /> : <section className="store-page"><h1>Product not found</h1></section>
+          : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={() => setPageWithRoute("value-packs")} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
+          : page === "checkout" ? !authReady ? <section className="store-page"><p>Checking your account…</p></section> : user ? <CheckoutPage cart={cart} onPaid={onPaid} /> : <LoginPage onLogin={currentUser => { setUser(currentUser); navigate("/checkout", { replace: true }); }} />
+          : page === "login" ? <LoginPage onLogin={currentUser => { setUser(currentUser); navigate(location.state?.from || "/orders", { replace: true }); }} />
+          : page === "orders" ? !authReady ? <section className="store-page"><p>Checking your account…</p></section> : user ? <OrdersPage onSignOut={async () => { await api("/api/auth/logout", { method: "POST" }); setUser(null); navigate("/"); }} /> : <LoginPage onLogin={currentUser => { setUser(currentUser); navigate("/orders", { replace: true }); }} />
+          : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} />
+          : page === "reviews" ? <ReviewsOverviewPage products={products} />
+          : page === "admin" ? <AdminPage />
+          : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={returnHome} />
+          : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}
       </main>
 
       {page === "home" && <footer className="footer" id="contact">
         <div><h3><img src="/caren-safe-logo.png" alt="CareN Safe" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
-        <div><h4>Quick Links</h4><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("why")}>Why CareNSafe?</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button></div>
-        <div><h4>Support</h4><p>Contact</p><p>Privacy Policy</p><p>Terms and Conditions</p></div>
+        <div><h4>Quick Links</h4><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("why")}>Why CareNSafe?</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button><button onClick={()=>navigateToInfoPage("reviews")}>Reviews</button><button onClick={()=>navigateToInfoPage("contact")}>Contact</button></div>
+        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><p>Privacy Policy</p><p>Terms and Conditions</p></div>
         <div><h4>Newsletter</h4><div className="newsletter"><input placeholder="Email address" aria-label="Email address"/><button>→</button></div></div>
         <div className="footer-legal"><span>© 2024 CareNSafe. All rights reserved.</span><span>Privacy Policy &nbsp; | &nbsp; Terms & Conditions</span></div>
       </footer>}
@@ -424,15 +430,7 @@ export default function App() {
           <div className={`modal ${modal.type==="cart"?"cart-modal":""}`} role="dialog" aria-modal="true">
             <button className="modal-close" onClick={closeModal} aria-label="Close"><Icon name="close"/></button>
             {modal.type==="search" && <><h2>Search products</h2><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search size, flow or pack..." autoFocus/><div className="search-results">{filtered.map(p=><button key={p.id} onClick={()=>openDetails(p)}><span>{p.type} · {p.size}</span><strong>₹{p.price}</strong></button>)}</div></>}
-            {modal.type==="details" && <div className="detail-layout"><div className="detail-visual"><ProductVisual type={modal.product.type} product={modal.product}/></div><div><span className="tag">{modal.product.type}</span><h2>{productDisplayName(modal.product)}</h2><p className="detail-length">{modal.product.length}</p><p>{modal.product.description}</p><strong className="detail-price">₹{modal.product.price}</strong>{modal.product.type==="FAMILY PACK"&&<FamilyCustomizer initial={familyDist} onChange={setFamilyDist}/>}<div className="detail-actions"><button className="btn outline" onClick={()=>addToCart(modal.product)}>Add to Cart</button><button className="btn primary" onClick={()=>buyNow(modal.product)}>Buy Now</button></div></div></div>}
-            {modal.type==="cart" && <><h2>Your Cart</h2>{cart.length===0?<p className="empty">Your cart is empty.</p>:<><div className="cart-items">{cart.map(item=><div className="cart-item" key={item.key}><ProductVisual type={item.product.type} product={item.product} compact/><div><h3>{productDisplayName(item.product)}</h3><p>Qty {item.quantity}</p>{item.distribution&&<small>L: {item.distribution.L} | XL: {item.distribution.XL} | XXL: {item.distribution.XXL}</small>}</div><strong>₹{item.product.price*item.quantity}</strong><button onClick={()=>setCart(prev=>prev.filter(x=>x.key!==item.key))}>Remove</button></div>)}</div><div className="cart-total"><span>Subtotal</span><strong>₹{subtotal}</strong></div><button className="btn primary checkout-button" onClick={()=>setModal({type:user?"checkout":"auth",action:"checkout"})}>Proceed to Checkout</button></>}</>}
-            {modal.type==="auth" && <AuthModal user={user} setUser={setUser} onDone={()=>setModal({type:"checkout"})}/>}
-            {modal.type==="checkout" && <Checkout cart={cart} subtotal={subtotal} onPlace={placeOrder}/>}
-            {modal.type==="profile" && <><h2>My Profile</h2><p><b>{user.fullName}</b></p><p>{user.email}</p><h3>Order History</h3>{orders.length?orders.map(o=><div className="order-card" key={o.id}><b>{o.id}</b><span>{o.date}</span><span>{o.status}</span><strong>₹{o.total}</strong></div>):<p>No orders yet.</p>}</>}
-            {modal.type==="added" && <div className="success-modal"><div className="check">✓</div><h2>Added to cart</h2><p>Your item has been added successfully.</p><button className="btn primary" onClick={()=>setModal({type:"cart"})}>View Cart</button></div>}
             {modal.type==="family-error" && <div className="success-modal"><h2>Invalid Family Pack mix</h2><p>Select at least two sizes and distribute exactly 40 pads in multiples of 10.</p><button className="btn primary" onClick={closeModal}>Edit Mix</button></div>}
-            {modal.type==="family-checkout" && <><h2>Customize Family Pack</h2><FamilyCustomizer initial={familyDist} onChange={setFamilyDist}/><button className="btn primary checkout-button" onClick={()=>{addToCart(selectedProduct); setModal({type:user?"checkout":"auth",action:"checkout"})}}>Continue</button></>}
-            {modal.type==="confirmation" && <div className="success-modal"><div className="check">✓</div><h2>Order confirmed</h2><p>Order ID: <b>{modal.order.id}</b></p><p>Status: {modal.order.status}</p><button className="btn primary" onClick={closeModal}>Continue Shopping</button></div>}
           </div>
         </div>
       )}
@@ -440,8 +438,8 @@ export default function App() {
   );
 }
 
-function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, onHome, editing }) {
-  const [tab, setTab] = useState("description");
+function ProductDetailPage({ product, products, familyDist, setFamilyDist, onAdd, onBuy, onHome, onReviews, editing }) {
+  if (!product) return <div className="store-page"><p>Loading product…</p></div>;
   const isFamilyPack = product.type === "FAMILY PACK";
   return (
     <div className="store-page detail-page">
@@ -450,12 +448,12 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
         <div className="detail-gallery">
           <div className="detail-main-image"><img src={product.image} alt={productDisplayName(product)} /></div>
           <div className="detail-thumbnails">
-            {[product, PRODUCTS.find(p=>p.id==="single-l"), PRODUCTS.find(p=>p.id==="single-xl"), PRODUCTS.find(p=>p.id==="single-xxl")].map((item, index)=><img key={`${item.id}-${index}`} src={item.image} alt={`${item.size} product view`} />)}
+            {[product, ...products.filter(item => item.id !== product.id && item.type === product.type)].slice(0, 4).map((item, index)=><img key={`${item.id}-${index}`} src={item.image} alt={`${item.size} product view`} />)}
           </div>
         </div>
         <div className="detail-purchase">
           <h1>{productDisplayName(product)}</h1>
-          <div className="detail-rating"><span>☆☆☆☆☆</span><b>No ratings yet · 0 reviews</b></div>
+          <div className="detail-rating"><span>{product.averageRating ? `${"★".repeat(Math.round(product.averageRating))}${"☆".repeat(5 - Math.round(product.averageRating))}` : "☆☆☆☆☆"}</span><b>{product.averageRating ? `${product.averageRating.toFixed(1)}/5 · ${product.reviewCount} approved reviews` : "No ratings yet · 0 reviews"}</b></div>
           <p>{product.description}</p>
           <div className="detail-meta"><span>{product.length}</span><span>{product.flow}</span><span>{product.padCount} pads</span></div>
           <p className="detail-tagline">{product.tagline}</p>
@@ -467,10 +465,105 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
           </div>
         </div>
       </section>
-      <div className="detail-tabs"><button className={tab==="description"?"active":""} onClick={()=>setTab("description")}>Description</button><button className={tab==="reviews"?"active":""} onClick={()=>setTab("reviews")}>Reviews (0)</button></div>
-      <div className="detail-tab-content">{tab==="description"?<><h2>Key Features &amp; Benefits</h2><ul className="feature-list">{product.features.map(feature=><li key={feature}>{feature}</li>)}</ul></>:<p>No verified customer reviews yet.</p>}</div>
+      <div className="detail-tab-content"><h2>Key Features &amp; Benefits</h2><ul className="feature-list">{product.features.map(feature=><li key={feature}>{feature}</li>)}</ul></div>
+      <button className="btn outline" onClick={onReviews}>Customer reviews ({product.reviewCount || 0})</button>
     </div>
   );
+}
+
+function ProductReviewsPage({ product, user, onLogin }) {
+  const [reviews, setReviews] = useState([]);
+  const [eligibleOrders, setEligibleOrders] = useState([]);
+  const [rating, setRating] = useState(5);
+  const [orderNumber, setOrderNumber] = useState("");
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const loadReviews = () => api(`/api/products/${encodeURIComponent(product.id)}/reviews`)
+    .then(({ reviews: result }) => setReviews(result))
+    .catch(reason => setError(reason.message));
+  useEffect(() => {
+    setError("");
+    loadReviews();
+    if (user) {
+      api("/api/orders").then(({ orders }) => setEligibleOrders(orders.filter(order =>
+        order.paymentStatus === "paid" && order.fulfillmentStatus === "delivered" &&
+        order.items.some(item => item.productId === product.id)
+      ))).catch(reason => setError(reason.message));
+    }
+  }, [product.id, user]);
+
+  const submit = async event => {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      await api(`/api/products/${encodeURIComponent(product.id)}/reviews`, {
+        method: "POST",
+        body: jsonBody({ rating, title, body, orderNumber })
+      });
+      setMessage("Thanks. Your verified-purchase review was submitted for moderation.");
+      setTitle(""); setBody(""); setOrderNumber("");
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className="store-page reviews-page">
+      <h1>Reviews for {product.name} — {product.size}</h1>
+      <p>Only reviews from paid, delivered orders are accepted. Submitted reviews appear after moderation.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {reviews.length ? reviews.map(review => <article className="customer-review" key={review.id}>
+        <h2>{review.title || "Verified customer"} · {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</h2>
+        <p>{review.body}</p><small>{review.name} · Verified purchase · {new Date(review.createdAt).toLocaleDateString()}</small>
+      </article>) : <p>No approved customer reviews yet.</p>}
+      <section className="review-form-section">
+        <h2>Write a review</h2>
+        {!user ? <p><button className="btn outline" onClick={onLogin}>Sign in to review</button></p>
+          : eligibleOrders.length === 0 ? <p>A paid and delivered order containing this product is required before you can review it.</p>
+            : <form className="address-form" onSubmit={submit}>
+              <label>Delivered order
+                <select value={orderNumber} onChange={event => setOrderNumber(event.target.value)} required>
+                  <option value="">Select an order</option>
+                  {eligibleOrders.map(order => <option key={order.id} value={order.orderNumber}>{order.orderNumber}</option>)}
+                </select>
+              </label>
+              <label>Rating
+                <select value={rating} onChange={event => setRating(Number(event.target.value))}>{[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value} / 5</option>)}</select>
+              </label>
+              <input value={title} onChange={event => setTitle(event.target.value)} maxLength="120" placeholder="Review title (optional)" />
+              <textarea value={body} onChange={event => setBody(event.target.value)} minLength="5" maxLength="2000" rows="5" placeholder="Your review" required />
+              <button className="btn primary" disabled={busy}>{busy ? "Submitting…" : "Submit for moderation"}</button>
+            </form>}
+      </section>
+    </section>
+  );
+}
+
+function OrderTrackingPage({ orderNumber }) {
+  const [order, setOrder] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api(`/api/orders/${encodeURIComponent(orderNumber)}`)
+      .then(({ order: result }) => setOrder(result))
+      .catch(reason => setError(reason.message));
+  }, [orderNumber]);
+  if (error) return <section className="store-page"><h1>Order tracking</h1><p className="form-error" role="alert">{error}</p></section>;
+  if (!order) return <section className="store-page"><h1>Order tracking</h1><p>Loading order…</p></section>;
+  return <section className="store-page tracking-page">
+    <h1>Order {order.orderNumber}</h1>
+    <p>Payment: {order.paymentStatus} · Fulfillment: {order.fulfillmentStatus.replaceAll("_", " ")}</p>
+    {order.carrier && <p>{order.carrier} · {order.trackingNumber} {order.trackingUrl && <a href={order.trackingUrl} target="_blank" rel="noreferrer">Track shipment</a>}</p>}
+    <h2>Shipment updates</h2>
+    {order.shippingUpdates.length
+      ? <ol className="shipping-updates">{order.shippingUpdates.map((update, index) => <li key={`${update.at}-${index}`}>{new Date(update.at).toLocaleString()} — {update.message}</li>)}</ol>
+      : <p>Shipment updates will appear here as your order is processed.</p>}
+  </section>;
 }
 
 function CartPage({ cart, setCart, subtotal, onHome, onEdit, onCheckout }) {
@@ -493,22 +586,6 @@ function CartPage({ cart, setCart, subtotal, onHome, onEdit, onCheckout }) {
   );
 }
 
-function AuthModal({ user, setUser, onDone }) {
-  const [mode, setMode] = useState("login");
-  const [form, setForm] = useState({ fullName:"", email:"", phone:"", password:"" });
-  const change = e => setForm(v=>({...v,[e.target.name]:e.target.value}));
-  const submit = e => {
-    e.preventDefault();
-    if (!form.email || !form.password || (mode==="signup" && (!form.fullName || !form.phone))) return;
-    setUser({ fullName: form.fullName || form.email.split("@")[0], email: form.email, phone: form.phone });
-    onDone();
-  };
-  return <div className="auth-layout"><span className="eyebrow">WELCOME TO CARENSAFE</span><h2>{mode==="login"?"Log in":"Create account"}</h2><form onSubmit={submit}>{mode==="signup"&&<input name="fullName" value={form.fullName} onChange={change} placeholder="Full name" required/>}<input name="email" type="email" value={form.email} onChange={change} placeholder="Email address" required/><input name="phone" value={form.phone} onChange={change} placeholder="Phone number" required={mode==="signup"}/><input name="password" type="password" value={form.password} onChange={change} placeholder="Password" required/><button className="btn primary" type="submit">{mode==="login"?"Log in":"Sign up"}</button></form><button className="text-button" onClick={()=>setMode(v=>v==="login"?"signup":"login")}>{mode==="login"?"New customer? Create an account":"Already have an account? Log in"}</button></div>;
-}
-
-function Checkout({ cart, subtotal, onPlace }) {
-  const [address, setAddress] = useState(readStored("cns-address", { fullName:"", phone:"", house:"", street:"", city:"", district:"", state:"", pin:"", landmark:"" }));
-  const change = e => setAddress(v=>({...v,[e.target.name]:e.target.value}));
-  const submit = e => { e.preventDefault(); localStorage.setItem("cns-address", JSON.stringify(address)); onPlace(address); };
-  return <div className="checkout-layout"><div><h2>Delivery Address</h2><form id="address-form" className="address-form" onSubmit={submit}>{[["fullName","Full name"],["phone","Phone number"],["house","House / building name"],["street","Street / locality"],["city","City / town"],["district","District"],["state","State"],["pin","PIN code"],["landmark","Landmark (optional)"]].map(([name,label])=>name==="landmark"?<input key={name} name={name} value={address[name]} onChange={change} placeholder={label}/>:<input key={name} name={name} value={address[name]} onChange={change} placeholder={label} required/> )}</form></div><aside><h2>Order Summary</h2>{cart.map(item=><div className="summary-item" key={item.key}><span>{productDisplayName(item.product)}<small>Qty {item.quantity}{item.distribution?` · L:${item.distribution.L} XL:${item.distribution.XL} XXL:${item.distribution.XXL}`:""}</small></span><b>₹{item.product.price*item.quantity}</b></div>)}<div className="summary-total"><span>Total</span><strong>₹{subtotal}</strong></div><button className="btn primary checkout-button" form="address-form" type="submit">Proceed to Razorpay</button></aside></div>;
+export default function App() {
+  return <BrowserRouter><Storefront /></BrowserRouter>;
 }
