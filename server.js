@@ -19,6 +19,7 @@ const isProduction = process.env.NODE_ENV === "production";
 const sessionCookie = "cns_session";
 const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false });
 const paymentLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false });
+let databaseConnection;
 
 function requireConfiguration() {
   const missing = ["MONGO_URI", "JWT_SECRET"].filter(key => !process.env[key]);
@@ -507,10 +508,22 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: "An unexpected server error occurred." });
 });
 
-export async function startServer() {
+export async function connectDatabase() {
   requireConfiguration();
-  await mongoose.connect(process.env.MONGO_URI);
-  await seedProducts();
+  if (mongoose.connection.readyState === 1) return;
+  if (!databaseConnection) {
+    databaseConnection = mongoose.connect(process.env.MONGO_URI)
+      .then(seedProducts)
+      .catch(error => {
+        databaseConnection = undefined;
+        throw error;
+      });
+  }
+  await databaseConnection;
+}
+
+export async function startServer() {
+  await connectDatabase();
   const port = Number(process.env.PORT || 3001);
   return app.listen(port, () => console.log(`CareNSafe server listening on port ${port}`));
 }

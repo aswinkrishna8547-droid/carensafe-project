@@ -10,7 +10,7 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": "26.x"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^4.3.4",

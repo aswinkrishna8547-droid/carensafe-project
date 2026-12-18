@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import app, { setPaymentGatewayFactory } from "../server.js";
+import vercelApi from "../api/[...path].js";
 import { Order } from "../server/models.js";
 import { razorpayOrderSignature, webhookSignature } from "../server/domain.js";
 
@@ -135,4 +136,10 @@ test("payment webhook signatures are accepted only for the configured secret", a
     .set("X-Razorpay-Signature", signature).send(payload.toString("utf8")).expect(200);
   await request(app).post("/api/payments/webhook").set("Content-Type", "application/json")
     .set("X-Razorpay-Signature", "00").send(payload.toString("utf8")).expect(400);
+});
+
+test("Vercel catch-all handler forwards nested API routes to Express", async () => {
+  const response = await request(vercelApi).get("/api/auth/me").expect(401);
+  assert.match(response.headers["content-type"], /application\/json/);
+  assert.equal(response.body.error, "Sign in to continue.");
 });

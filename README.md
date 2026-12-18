@@ -4,7 +4,7 @@ CareNSafe is a responsive React storefront backed by an Express API, MongoDB, an
 
 ## Run locally
 
-Use Node.js 20.19 or newer and a MongoDB database (local or Atlas).
+Use Node.js 26.x and a MongoDB database (local or Atlas).
 
 1. Copy `.env.example` to `.env`.
 2. Set `MONGO_URI`, a random `JWT_SECRET` of at least 32 characters, and an `ADMIN_API_KEY`.
@@ -28,6 +28,20 @@ npm start
 The Express server serves the built application and API on port `3001` by default. Set `PORT` to change it. Production startup requires `MONGO_URI`, `JWT_SECRET`, `APP_ORIGIN`, `ADMIN_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`.
 
 Never commit `.env` or paste secret values into source files. `.env.example` contains placeholders only. The Razorpay key secret shared during development must be revoked and replaced before payment testing.
+
+## Deploy to Vercel
+
+The Vercel function in `api/[...path].js` forwards `/api/*` requests to the Express API and connects to MongoDB before handling each request. Deploy the repository with Vercel's Vite framework preset and add these environment variables in the Vercel project settings for each deployment environment:
+
+- `MONGO_URI`
+- `JWT_SECRET` (at least 32 characters)
+- `APP_ORIGIN` (the exact storefront origin, such as `https://your-project.vercel.app`; include preview origins if you use them)
+- `ADMIN_API_KEY`
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+
+Redeploy after adding or changing environment variables. Verify the deployment at `/api/health` and `/api/products`. Configure the Razorpay webhook to call `https://your-project.vercel.app/api/payments/webhook`. Keep credentials in Vercel's environment settings, not in source control or chat.
 
 ## Routes
 
