@@ -31,7 +31,7 @@ Never commit `.env` or paste secret values into source files. `.env.example` con
 
 ## Deploy to Vercel
 
-Vercel API route files forward requests to the shared Express handler in `server/vercelHandler.js`, which connects to MongoDB before handling each request. Explicit route entries cover nested API paths such as authentication and payments. Deploy the repository with Vercel's Vite framework preset and add these environment variables in the Vercel project settings for each deployment environment:
+Vercel deploys one serverless API function from `api/index.js`. The rewrite in `vercel.json` sends all `/api/*` requests through that function, which restores the original endpoint path and forwards it to Express via `server/vercelHandler.js`. Deploy the repository with Vercel's Vite framework preset and add these environment variables in the Vercel project settings for each deployment environment:
 
 - `MONGO_URI`
 - `JWT_SECRET` (at least 32 characters)

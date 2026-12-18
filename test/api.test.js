@@ -4,12 +4,10 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import app, { setPaymentGatewayFactory } from "../server.js";
-import vercelApi from "../api/[...path].js";
-import vercelLoginApi from "../api/auth/login.js";
-import vercelSessionApi from "../api/auth/me.js";
-import vercelSignupApi from "../api/auth/signup.js";
+import vercelApi from "../api/index.js";
 import { Order } from "../server/models.js";
 import { razorpayOrderSignature, webhookSignature } from "../server/domain.js";
+import vercelConfig from "../vercel.json" with { type: "json" };
 
 process.env.JWT_SECRET = "test-only-jwt-secret-that-is-longer-than-thirty-two-characters";
 process.env.RAZORPAY_KEY_ID = "rzp_test_fixture";
@@ -141,21 +139,23 @@ test("payment webhook signatures are accepted only for the configured secret", a
     .set("X-Razorpay-Signature", "00").send(payload.toString("utf8")).expect(400);
 });
 
-test("Vercel catch-all handler forwards nested API routes to Express", async () => {
-  const response = await request(vercelApi).get("/api/auth/me").expect(401);
-  assert.match(response.headers["content-type"], /application\/json/);
-  assert.equal(response.body.error, "Sign in to continue.");
-});
+test("one Vercel function routes nested API endpoints to Express", async () => {
+  const apiRoutes = (await import("node:fs/promises")).readdir(new URL("../api", import.meta.url), { recursive: true });
+  const routeFiles = (await apiRoutes).filter(file => file.endsWith(".js"));
+  assert.deepEqual(routeFiles, ["index.js"]);
+  assert.deepEqual(vercelConfig.rewrites, [{
+    source: "/api/:path(.*)",
+    destination: "/api/index?path=:path"
+  }]);
 
-test("Vercel auth route handlers serve login and session endpoints", async () => {
-  const login = await request(vercelLoginApi).post("/api/auth/login").send({}).expect(401);
+  const login = await request(vercelApi).post("/api/index?path=auth%2Flogin").send({}).expect(401);
   assert.match(login.headers["content-type"], /application\/json/);
   assert.equal(login.body.error, "Email or password is incorrect.");
 
-  const session = await request(vercelSessionApi).get("/api/auth/me").expect(401);
+  const session = await request(vercelApi).get("/api/index?path=auth%2Fme").expect(401);
   assert.match(session.headers["content-type"], /application\/json/);
   assert.equal(session.body.error, "Sign in to continue.");
 
-  const signup = await request(vercelSignupApi).post("/api/auth/signup").send({}).expect(400);
+  const signup = await request(vercelApi).post("/api/index?path=auth%2Fsignup").send({}).expect(400);
   assert.match(signup.headers["content-type"], /application\/json/);
 });

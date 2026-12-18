@@ -2,6 +2,15 @@ import app, { connectDatabase } from "../server.js";
 
 export default async function vercelHandler(req, res) {
   try {
+    const requestUrl = new URL(req.url, "http://localhost");
+    const routePath = requestUrl.searchParams.get("path");
+    if (routePath === null || !routePath) {
+      return res.status(404).json({ error: "API endpoint not found." });
+    }
+
+    requestUrl.searchParams.delete("path");
+    const encodedRoute = routePath.split("/").map(segment => encodeURIComponent(segment)).join("/");
+    req.url = `/api/${encodedRoute}${requestUrl.search}`;
     await connectDatabase();
     return app(req, res);
   } catch (error) {
