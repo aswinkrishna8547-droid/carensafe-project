@@ -368,7 +368,7 @@ function Storefront() {
             <p>Thoughtful protection, breathable comfort, and confidence for every day of your cycle.</p>
             <button className="btn hero-button" onClick={() => setPageWithRoute("value-packs")}>Explore Products <span>→</span></button>
           </div>
-          <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" /></div>
+          <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" /></div>
         </section>
 
         <section className="benefits" aria-label="CareNSafe benefits">

@@ -5,6 +5,9 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import app, { setPaymentGatewayFactory } from "../server.js";
 import vercelApi from "../api/[...path].js";
+import vercelLoginApi from "../api/auth/login.js";
+import vercelSessionApi from "../api/auth/me.js";
+import vercelSignupApi from "../api/auth/signup.js";
 import { Order } from "../server/models.js";
 import { razorpayOrderSignature, webhookSignature } from "../server/domain.js";
 
@@ -142,4 +145,17 @@ test("Vercel catch-all handler forwards nested API routes to Express", async () 
   const response = await request(vercelApi).get("/api/auth/me").expect(401);
   assert.match(response.headers["content-type"], /application\/json/);
   assert.equal(response.body.error, "Sign in to continue.");
+});
+
+test("Vercel auth route handlers serve login and session endpoints", async () => {
+  const login = await request(vercelLoginApi).post("/api/auth/login").send({}).expect(401);
+  assert.match(login.headers["content-type"], /application\/json/);
+  assert.equal(login.body.error, "Email or password is incorrect.");
+
+  const session = await request(vercelSessionApi).get("/api/auth/me").expect(401);
+  assert.match(session.headers["content-type"], /application\/json/);
+  assert.equal(session.body.error, "Sign in to continue.");
+
+  const signup = await request(vercelSignupApi).post("/api/auth/signup").send({}).expect(400);
+  assert.match(signup.headers["content-type"], /application\/json/);
 });
