@@ -192,10 +192,16 @@ test("one Vercel function routes nested API endpoints to Express", async () => {
   const apiRoutes = (await import("node:fs/promises")).readdir(new URL("../api", import.meta.url), { recursive: true });
   const routeFiles = (await apiRoutes).filter(file => file.endsWith(".js"));
   assert.deepEqual(routeFiles, ["index.js"]);
-  assert.deepEqual(vercelConfig.rewrites, [{
-    source: "/api/:path(.*)",
-    destination: "/api/index?path=:path"
-  }]);
+  assert.deepEqual(vercelConfig.rewrites, [
+    {
+      source: "/api/:path(.*)",
+      destination: "/api/index?path=:path"
+    },
+    {
+      source: "/(.*)",
+      destination: "/index.html"
+    }
+  ]);
 
   const login = await request(vercelApi).post("/api/index?path=auth%2Flogin").send({}).expect(401);
   assert.match(login.headers["content-type"], /application\/json/);
