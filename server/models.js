@@ -6,6 +6,7 @@ const { Schema } = mongoose;
 const addressSchema = new Schema({
   fullName: { type: String, required: true, trim: true },
   phone: { type: String, required: true, trim: true },
+  email: { type: String, trim: true, lowercase: true, default: "" },
   house: { type: String, required: true, trim: true },
   street: { type: String, trim: true, default: "" },
   city: { type: String, required: true, trim: true },
@@ -63,7 +64,8 @@ const shippingUpdateSchema = new Schema({
 
 const orderSchema = new Schema({
   orderNumber: { type: String, required: true, unique: true, index: true },
-  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  accessTokenHash: { type: String, select: false },
   items: { type: [orderItemSchema], required: true },
   address: { type: addressSchema, required: true },
   subtotal: { type: Number, required: true },

@@ -31,6 +31,9 @@ test("payment and webhook signatures are deterministic and compared safely", () 
 test("addresses require shipping essentials and order numbers are unique-looking", () => {
   const address = { fullName: "Example Customer", phone: "1234567890", house: "12 Example Road", city: "Pune", state: "MH", pin: "411001" };
   assert.equal(validateAddress(address), true);
+  assert.equal(validateAddress({ ...address, email: "" }), true);
+  assert.equal(validateAddress({ ...address, email: "customer@example.test" }), true);
+  assert.equal(validateAddress({ ...address, email: "invalid-email" }), false);
   assert.equal(validateAddress({ ...address, pin: "" }), false);
   assert.notEqual(makeOrderNumber(), makeOrderNumber());
 });

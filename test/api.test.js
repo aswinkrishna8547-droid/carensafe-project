@@ -59,7 +59,7 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
 
   const address = {
     fullName: "Test Customer", phone: "1234567890", house: "12 Example Road",
-    city: "Pune", state: "Maharashtra", pin: "411001"
+    email: "Customer@Example.Test", city: "Pune", state: "Maharashtra", pin: "411001"
   };
   await client.post("/api/account/addresses").send(address).expect(201);
   const invalidFamily = await client.post("/api/cart/family/validate")
@@ -73,7 +73,9 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
   assert.equal(started.body.order.total, 699);
   assert.equal(started.body.payment.amount, 69900);
   assert.equal(started.body.payment.keyId, "rzp_test_fixture");
+  assert.equal(started.body.payment.prefill.email, "Customer@Example.Test");
   const { orderNumber } = started.body.order;
+  assert.equal((await Order.findOne({ orderNumber })).address.email, "customer@example.test");
 
   await client.post("/api/products/value-l/reviews").send({
     rating: 5, body: "Comfortable for everyday use.", orderNumber
@@ -124,6 +126,53 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
   assert.equal("razorpayPaymentId" in orderResponse.body.order, false);
   await client.post("/api/auth/logout").expect(204);
   await client.get("/api/orders").expect(401);
+});
+
+test("guest checkout works without an account and protects order tracking with its access token", async () => {
+  const guest = request.agent(app);
+  const address = {
+    fullName: "Guest Customer", phone: "1234567890", house: "14 Sample Street",
+    city: "Pune", state: "Maharashtra", pin: "411001"
+  };
+  const started = await guest.post("/api/payments/orders").send({
+    address,
+    items: [{ productId: "value-xl", quantity: 1 }]
+  }).expect(201);
+  const { orderNumber } = started.body.order;
+  const { accessToken } = started.body;
+
+  assert.match(accessToken, /^[a-f\d]{64}$/i);
+  assert.equal("accessTokenHash" in started.body.order, false);
+  const savedOrder = await Order.findOne({ orderNumber }).select("+accessTokenHash");
+  assert.equal(savedOrder.user == null, true);
+  assert.notEqual(savedOrder.accessTokenHash, accessToken);
+
+  await guest.get(`/api/orders/${orderNumber}`).expect(404);
+  await guest.get(`/api/orders/${orderNumber}`).set("X-Order-Access-Token", "0".repeat(64)).expect(404);
+
+  gatewayPayment = {
+    order_id: gatewayOrder.id,
+    amount: gatewayOrder.amount,
+    currency: gatewayOrder.currency,
+    status: "captured"
+  };
+  const paymentId = "pay_test_guest_carensafe";
+  const signature = razorpayOrderSignature(gatewayOrder.id, paymentId, process.env.RAZORPAY_KEY_SECRET);
+  const verified = await guest.post("/api/payments/verify")
+    .set("X-Order-Access-Token", accessToken)
+    .send({ orderNumber, razorpay_order_id: gatewayOrder.id, razorpay_payment_id: paymentId, razorpay_signature: signature })
+    .expect(200);
+  assert.equal(verified.body.order.paymentStatus, "paid");
+
+  const tracked = await guest.get(`/api/orders/${orderNumber}`)
+    .set("X-Order-Access-Token", accessToken).expect(200);
+  assert.equal(tracked.body.order.address.fullName, "Guest Customer");
+
+  const adminOrders = await request(app).get("/api/admin/orders")
+    .set("X-Admin-Key", process.env.ADMIN_API_KEY).expect(200);
+  const guestOrder = adminOrders.body.orders.find(order => order.orderNumber === orderNumber);
+  assert.equal(guestOrder.customer, undefined);
+  assert.equal(guestOrder.address.fullName, "Guest Customer");
 });
 
 test("payment webhook signatures are accepted only for the configured secret", async () => {

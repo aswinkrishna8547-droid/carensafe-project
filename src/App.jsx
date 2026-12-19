@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { PRODUCTS } from "./catalog.js";
 import { api, jsonBody } from "./api.js";
-import { AdminPage, CheckoutPage, LoginPage, OrdersPage, ProductListingPage, ReviewsOverviewPage } from "./pages.jsx";
+import { AdminPage, CheckoutPage, ProductListingPage, ReviewsOverviewPage } from "./pages.jsx";
 
 const INFO_PAGE_NAMES = ["about", "why", "faqs", "contact"];
 
@@ -14,7 +14,6 @@ function getPageFromPath(pathname) {
   if (pathname === "/reviews") return "reviews";
   if (pathname === "/cart") return "cart";
   if (pathname === "/checkout") return "checkout";
-  if (pathname === "/login") return "login";
   if (pathname === "/orders") return "orders";
   if (pathname === "/admin") return "admin";
   if (pathname === "/about" || pathname === "/why" || pathname === "/faqs" || pathname === "/contact") return pathname.slice(1);
@@ -115,6 +114,12 @@ function FamilyCustomizer({ initial, onChange }) {
 }
 
 function ProductCard({ product, onDetails, onAdd, onBuy }) {
+  const singlePackPrice = product.type === "VALUE PACK"
+    ? PRODUCTS.find(item => item.type === "SINGLE PACK" && item.size === product.size)?.price
+    : undefined;
+  const originalPrice = singlePackPrice ? singlePackPrice * 4 : undefined;
+  const savings = originalPrice && originalPrice > product.price ? originalPrice - product.price : 0;
+
   return (
     <article className="product-card">
       <button className="card-media" onClick={() => onDetails(product)} aria-label={`View ${product.size} product details`}>
@@ -123,9 +128,12 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
       <div className="card-body">
         <span className="tag">{product.type}</span>
         <h3>{productDisplayName(product)}</h3>
-        <div className="rating" aria-label="No approved customer reviews yet"><span>☆ ☆ ☆ ☆ ☆</span><small>0 Reviews</small></div>
+        <div className="rating" aria-label={`${product.reviewCount ?? 0} approved customer reviews`}><span>☆ ☆ ☆ ☆ ☆</span><small>{product.reviewCount ?? 0}</small></div>
         <div className="card-bottom">
-          <strong>₹{product.price}</strong>
+          <div className="price-row">
+            <strong>₹{product.price}</strong>
+            {savings > 0 && <span className="saving-amount">Saved ₹{savings}</span>}
+          </div>
           <div className="card-actions">
             <button className="btn outline" onClick={() => onAdd(product)}>Add to Cart</button>
             <button className="btn primary" onClick={() => onBuy(product)}>Buy Now</button>
@@ -169,13 +177,13 @@ function InfoPage({ page, onHome }) {
           <details><summary>How do I customize the Family Pack?</summary><p>Choose at least two of L, XL, and XXL. Each selected size must have at least 10 pads and the total must equal 40.</p></details>
           <details><summary>How many pads are in a Value Pack?</summary><p>Each Value Pack in the catalogue contains 40 pads.</p></details>
           <details><summary>When is shipping free?</summary><p>Shipping is free on orders above ₹390.</p></details>
-          <details><summary>Can I shop without an account?</summary><p>Yes. You can browse products and add items to your cart as a guest. Sign-in is requested when you proceed to checkout.</p></details>
+          <details><summary>Can I shop without an account?</summary><p>Yes. You can browse products, add items to your cart, and complete checkout as a guest. No customer account is required.</p></details>
         </div>
       )}
       {page === "contact" && (
         <div className="info-page-panels">
-          <section><h2>Customer support</h2><p>For order and product support, use your account’s order history to check payment and shipping updates. For other support channels, add your verified business contact details before publishing.</p></section>
-          <section><h2>Order tracking</h2><p>Sign in and open your orders to view carrier details and the latest shipment updates.</p></section>
+          <section><h2>Customer support</h2><p>For order and product support, keep your order number to check payment and shipping updates. For other support channels, add your verified business contact details before publishing.</p></section>
+          <section><h2>Order tracking</h2><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
         </div>
       )}
       <button className="btn outline info-page-home" onClick={onHome}>Continue Shopping</button>
@@ -183,7 +191,7 @@ function InfoPage({ page, onHome }) {
   );
 }
 
-function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onProfile, onSearch, onHome, onNavigate }) {
+function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onSearch, onHome, onNavigate }) {
   const [productsOpen, setProductsOpen] = useState(false);
   const go = id => {
     setMenuOpen(false);
@@ -209,7 +217,6 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onProfile, onSearch,
         </div>
         <div className="nav-icons">
           <button onClick={onSearch} aria-label="Search"><Icon name="search"/></button>
-          <button onClick={onProfile} aria-label="Profile"><Icon name="user"/></button>
           <button className="cart-button" onClick={onCart} aria-label={`Cart with ${cartCount} items`}><Icon name="cart"/>{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </nav>
@@ -226,7 +233,6 @@ function Storefront() {
   const [cart, setCart] = useState(() => readStored("cns-cart", []));
   const [editingCartKey, setEditingCartKey] = useState(null);
   const [user, setUser] = useState(null);
-  const [authReady, setAuthReady] = useState(false);
   const [modal, setModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [familyDist, setFamilyDist] = useState({ L: 20, XL: 10, XXL: 10 });
@@ -238,7 +244,7 @@ function Storefront() {
   const setPageWithRoute = (nextPage, identifier) => {
     const paths = {
       home: "/", "value-packs": "/value-packs", "single-packs": "/single-packs",
-      "family-pack": "/family-pack", cart: "/cart", checkout: "/checkout", login: "/login",
+      "family-pack": "/family-pack", cart: "/cart", checkout: "/checkout",
       orders: "/orders", admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
       contact: "/contact"
     };
@@ -260,9 +266,8 @@ function Storefront() {
       })
       .catch(error => setApiError(`Product catalogue could not be refreshed: ${error.message}`));
     api("/api/auth/me")
-      .then(({ user: currentUser }) => { setUser(currentUser); setAuthReady(true); })
+      .then(({ user: currentUser }) => setUser(currentUser))
       .catch(error => {
-        setAuthReady(true);
         if (!error.message.startsWith("Sign in") && !error.message.startsWith("Your session has expired")) setApiError(error.message);
       });
   }, []);
@@ -311,10 +316,7 @@ function Storefront() {
     setModal(null);
   };
 
-  const navigateToCheckout = () => {
-    if (!user) navigate("/login", { state: { from: "/checkout" } });
-    else navigate("/checkout");
-  };
+  const navigateToCheckout = () => navigate("/checkout");
 
   const buyNow = product => {
     if (product.type === "FAMILY PACK" &&
@@ -342,9 +344,9 @@ function Storefront() {
   const displayedProduct = productId
     ? products.find(product => product.id === productId) || (selectedProduct?.id === productId ? selectedProduct : null)
     : products.find(product => product.id === "family");
-  const onPaid = order => {
+  const onPaid = (order, accessToken) => {
     setCart([]);
-    navigate(`/orders/${encodeURIComponent(order.orderNumber)}`, { replace: true });
+    navigate(`/orders/${encodeURIComponent(order.orderNumber)}`, { replace: true, state: { accessToken } });
   };
 
   const closeModal = () => setModal(null);
@@ -355,7 +357,7 @@ function Storefront() {
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onProfile={() => navigate(user ? "/orders" : "/login")} onSearch={() => setModal({type:"search"})} onHome={returnHome} onNavigate={navigateToInfoPage} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onSearch={() => setModal({type:"search"})} onHome={returnHome} onNavigate={navigateToInfoPage} />
 
       <main className={`site-main page-${page}`}>
         {page !== "home" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
@@ -364,9 +366,8 @@ function Storefront() {
         <section className="hero" id="home">
           <div className="hero-content">
             <span className="eyebrow">PURE COTTON. REAL COMFORT.</span>
-            <h1>Designed for Comfort.<br/><em>Crafted with Pure Cotton.</em></h1>
+            <h1>Designed for<br/>Comfort.<br/><em>Crafted with<br/>Pure Cotton.</em></h1>
             <p>Thoughtful protection, breathable comfort, and confidence for every day of your cycle.</p>
-            <button className="btn hero-button" onClick={() => setPageWithRoute("value-packs")}>Explore Products <span>→</span></button>
           </div>
           <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" /></div>
         </section>
@@ -405,12 +406,11 @@ function Storefront() {
           : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={filtered.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
           : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
           : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
-          : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} onLogin={() => navigate("/login", { state: { from: location.pathname } })} /> : <section className="store-page"><h1>Product not found</h1></section>
+          : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={() => setPageWithRoute("value-packs")} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
-          : page === "checkout" ? !authReady ? <section className="store-page"><p>Checking your account…</p></section> : user ? <CheckoutPage cart={cart} onPaid={onPaid} /> : <LoginPage onLogin={currentUser => { setUser(currentUser); navigate("/checkout", { replace: true }); }} />
-          : page === "login" ? <LoginPage onLogin={currentUser => { setUser(currentUser); navigate(location.state?.from || "/orders", { replace: true }); }} />
-          : page === "orders" ? !authReady ? <section className="store-page"><p>Checking your account…</p></section> : user ? <OrdersPage onSignOut={async () => { await api("/api/auth/logout", { method: "POST" }); setUser(null); navigate("/"); }} /> : <LoginPage onLogin={currentUser => { setUser(currentUser); navigate("/orders", { replace: true }); }} />
-          : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} />
+          : page === "checkout" ? <CheckoutPage cart={cart} onPaid={onPaid} />
+          : page === "orders" ? <section className="store-page"><h1>Order tracking</h1><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
+          : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
           : page === "admin" ? <AdminPage />
           : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={returnHome} />
@@ -471,7 +471,7 @@ function ProductDetailPage({ product, products, familyDist, setFamilyDist, onAdd
   );
 }
 
-function ProductReviewsPage({ product, user, onLogin }) {
+function ProductReviewsPage({ product, user }) {
   const [reviews, setReviews] = useState([]);
   const [eligibleOrders, setEligibleOrders] = useState([]);
   const [rating, setRating] = useState(5);
@@ -522,10 +522,9 @@ function ProductReviewsPage({ product, user, onLogin }) {
         <h2>{review.title || "Verified customer"} · {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</h2>
         <p>{review.body}</p><small>{review.name} · Verified purchase · {new Date(review.createdAt).toLocaleDateString()}</small>
       </article>) : <p>No approved customer reviews yet.</p>}
-      <section className="review-form-section">
+      {user && <section className="review-form-section">
         <h2>Write a review</h2>
-        {!user ? <p><button className="btn outline" onClick={onLogin}>Sign in to review</button></p>
-          : eligibleOrders.length === 0 ? <p>A paid and delivered order containing this product is required before you can review it.</p>
+        {eligibleOrders.length === 0 ? <p>A paid and delivered order containing this product is required before you can review it.</p>
             : <form className="address-form" onSubmit={submit}>
               <label>Delivered order
                 <select value={orderNumber} onChange={event => setOrderNumber(event.target.value)} required>
@@ -540,19 +539,21 @@ function ProductReviewsPage({ product, user, onLogin }) {
               <textarea value={body} onChange={event => setBody(event.target.value)} minLength="5" maxLength="2000" rows="5" placeholder="Your review" required />
               <button className="btn primary" disabled={busy}>{busy ? "Submitting…" : "Submit for moderation"}</button>
             </form>}
-      </section>
+      </section>}
     </section>
   );
 }
 
-function OrderTrackingPage({ orderNumber }) {
+function OrderTrackingPage({ orderNumber, accessToken }) {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    api(`/api/orders/${encodeURIComponent(orderNumber)}`)
+    api(`/api/orders/${encodeURIComponent(orderNumber)}`, {
+      headers: accessToken ? { "X-Order-Access-Token": accessToken } : {}
+    })
       .then(({ order: result }) => setOrder(result))
       .catch(reason => setError(reason.message));
-  }, [orderNumber]);
+  }, [orderNumber, accessToken]);
   if (error) return <section className="store-page"><h1>Order tracking</h1><p className="form-error" role="alert">{error}</p></section>;
   if (!order) return <section className="store-page"><h1>Order tracking</h1><p>Loading order…</p></section>;
   return <section className="store-page tracking-page">

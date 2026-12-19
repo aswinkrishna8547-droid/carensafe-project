@@ -33,9 +33,14 @@ export function makeOrderNumber() {
 
 export function validateAddress(address) {
   const required = ["fullName", "phone", "house", "city", "state", "pin"];
+  const email = address?.email;
   return address && typeof address === "object" &&
     required.every(key => typeof address[key] === "string" && address[key].trim().length > 0) &&
-    address.phone.trim().length <= 24 && address.pin.trim().length <= 16;
+    address.phone.trim().length <= 24 && address.pin.trim().length <= 16 &&
+    (email === undefined || email === "" || (
+      typeof email === "string" && email.trim().length <= 254 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    ));
 }
 
 export function publicOrder(order) {

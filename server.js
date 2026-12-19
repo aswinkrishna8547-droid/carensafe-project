@@ -58,7 +58,7 @@ app.use((req, res, next) => {
     res.set("Vary", "Origin");
   }
   res.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
-  res.set("Access-Control-Allow-Headers", "Content-Type,X-Admin-Key");
+  res.set("Access-Control-Allow-Headers", "Content-Type,X-Admin-Key,X-Order-Access-Token");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
@@ -125,6 +125,27 @@ async function requireUser(req, res, next) {
     }
     next(error);
   }
+}
+
+async function optionalUser(req, res, next) {
+  const token = req.cookies[sessionCookie];
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: "carensafe" });
+    req.user = await User.findById(payload.sub) || undefined;
+    next();
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) return next();
+    next(error);
+  }
+}
+
+function hasOrderAccess(req, order) {
+  if (req.user && order.user && String(order.user) === String(req.user._id)) return true;
+  const token = req.get("x-order-access-token");
+  if (!token || !order.accessTokenHash) return false;
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  return safeHexEqual(tokenHash, order.accessTokenHash);
 }
 
 function requireAdmin(req, res, next) {
@@ -274,7 +295,7 @@ app.post("/api/cart/family/validate", (req, res) => {
   res.status(valid ? 200 : 400).json({ valid, message: valid ? "Valid distribution" : "Invalid Family Pack distribution" });
 });
 
-app.post("/api/payments/orders", requireUser, paymentLimit, async (req, res, next) => {
+app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, next) => {
   try {
     const { items, address } = req.body || {};
     if (!validateAddress(address) || !Array.isArray(items) || items.length < 1 || items.length > 30) {
@@ -310,8 +331,10 @@ app.post("/api/payments/orders", requireUser, paymentLimit, async (req, res, nex
     const shipping = subtotal > 390 ? 0 : 25;
     const total = subtotal + shipping;
     const orderNumber = makeOrderNumber();
+    const accessToken = crypto.randomBytes(32).toString("hex");
     const order = await Order.create({
-      orderNumber, user: req.user._id, items: orderItems, address,
+      orderNumber, user: req.user?._id, accessTokenHash: crypto.createHash("sha256").update(accessToken).digest("hex"),
+      items: orderItems, address,
       subtotal, shipping, total, fulfillmentStatus: "payment_pending"
     });
 
@@ -320,12 +343,13 @@ app.post("/api/payments/orders", requireUser, paymentLimit, async (req, res, nex
         amount: total * 100,
         currency: "INR",
         receipt: orderNumber,
-        notes: { orderNumber, customerId: req.user.id }
+        notes: { orderNumber, ...(req.user ? { customerId: req.user.id } : {}) }
       });
       order.razorpayOrderId = gatewayOrder.id;
       await order.save();
       res.status(201).json({
         order: publicOrder(order),
+        accessToken,
         payment: {
           keyId: process.env.RAZORPAY_KEY_ID,
           orderId: gatewayOrder.id,
@@ -333,7 +357,11 @@ app.post("/api/payments/orders", requireUser, paymentLimit, async (req, res, nex
           currency: gatewayOrder.currency,
           name: "CareNSafe",
           description: `Order ${orderNumber}`,
-          prefill: { name: req.user.fullName, email: req.user.email, contact: req.user.phone },
+          prefill: {
+            name: address.fullName,
+            contact: address.phone,
+            ...(address.email ? { email: address.email } : {})
+          },
           theme: { color: "#4b0ab4" }
         }
       });
@@ -347,14 +375,16 @@ app.post("/api/payments/orders", requireUser, paymentLimit, async (req, res, nex
   }
 });
 
-app.post("/api/payments/verify", requireUser, paymentLimit, async (req, res, next) => {
+app.post("/api/payments/verify", optionalUser, paymentLimit, async (req, res, next) => {
   try {
     const { orderNumber, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
     if (![orderNumber, razorpay_order_id, razorpay_payment_id, razorpay_signature].every(value => typeof value === "string")) {
       return res.status(400).json({ error: "Missing payment verification details." });
     }
-    const order = await Order.findOne({ orderNumber, user: req.user._id });
-    if (!order || order.razorpayOrderId !== razorpay_order_id) return res.status(404).json({ error: "Order not found." });
+    const order = await Order.findOne({ orderNumber }).select("+accessTokenHash");
+    if (!order || !hasOrderAccess(req, order) || order.razorpayOrderId !== razorpay_order_id) {
+      return res.status(404).json({ error: "Order not found." });
+    }
     if (order.paymentStatus === "paid" && order.razorpayPaymentId === razorpay_payment_id) {
       return res.json({ order: publicOrder(order) });
     }
@@ -392,10 +422,10 @@ app.get("/api/orders", requireUser, async (req, res, next) => {
   }
 });
 
-app.get("/api/orders/:orderNumber", requireUser, async (req, res, next) => {
+app.get("/api/orders/:orderNumber", optionalUser, async (req, res, next) => {
   try {
-    const order = await Order.findOne({ orderNumber: req.params.orderNumber, user: req.user._id });
-    if (!order) return res.status(404).json({ error: "Order not found." });
+    const order = await Order.findOne({ orderNumber: req.params.orderNumber }).select("+accessTokenHash");
+    if (!order || !hasOrderAccess(req, order)) return res.status(404).json({ error: "Order not found." });
     res.json({ order: publicOrder(order) });
   } catch (error) {
     next(error);
