@@ -188,6 +188,15 @@ test("payment webhook signatures are accepted only for the configured secret", a
     .set("X-Razorpay-Signature", "00").send(payload.toString("utf8")).expect(400);
 });
 
+test("CORS allows the essencewyd.com storefront origin", async () => {
+  const allowed = await request(app).options("/api/products")
+    .set("Origin", "https://essencewyd.com").expect(204);
+  assert.equal(allowed.headers["access-control-allow-origin"], "https://essencewyd.com");
+
+  await request(app).options("/api/products")
+    .set("Origin", "https://untrusted.example").expect(403);
+});
+
 test("one Vercel function routes nested API endpoints to Express", async () => {
   const apiRoutes = (await import("node:fs/promises")).readdir(new URL("../api", import.meta.url), { recursive: true });
   const routeFiles = (await apiRoutes).filter(file => file.endsWith(".js"));

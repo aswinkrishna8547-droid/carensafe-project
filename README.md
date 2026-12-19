@@ -35,13 +35,15 @@ Vercel deploys one serverless API function from `api/index.js`. The rewrite in `
 
 - `MONGO_URI`
 - `JWT_SECRET` (at least 32 characters)
-- `APP_ORIGIN` (the exact storefront origin, such as `https://your-project.vercel.app`; include preview origins if you use them)
+- `APP_ORIGIN` (comma-separated exact storefront origins, such as `https://your-project.vercel.app,https://essencewyd.com`; include preview origins if you use them)
 - `ADMIN_API_KEY`
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
 - `RAZORPAY_WEBHOOK_SECRET`
 
 Redeploy after adding or changing environment variables. Verify the deployment at `/api/health` and `/api/products`. Configure the Razorpay webhook to call `https://your-project.vercel.app/api/payments/webhook`. Keep credentials in Vercel's environment settings, not in source control or chat.
+
+To use `essencewyd.com`, add it under the Vercel project's **Settings → Domains**, then configure the DNS records Vercel displays at the domain's DNS provider. Set `APP_ORIGIN` to include `https://essencewyd.com` alongside any existing storefront origins, then redeploy.
 
 ## Routes
 

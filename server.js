@@ -48,8 +48,11 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
 app.use((req, res, next) => {
-  const allowedOrigins = (process.env.APP_ORIGIN || "http://localhost:5173,http://localhost:4173,http://localhost:3001")
-    .split(",").map(value => value.trim()).filter(Boolean);
+  const allowedOrigins = [
+    ...(process.env.APP_ORIGIN || "http://localhost:5173,http://localhost:4173,http://localhost:3001")
+      .split(",").map(value => value.trim()).filter(Boolean),
+    "https://essencewyd.com"
+  ];
   const origin = req.get("origin");
   if (origin && !allowedOrigins.includes(origin)) return res.status(403).json({ error: "Origin is not allowed." });
   if (origin) {
