@@ -406,6 +406,9 @@ button { cursor: pointer; }
 .custom-value-pack-aside > strong { color: var(--ink); font-size: 1.5rem; }
 .custom-value-pack-aside .family-promo-actions { width: 100%; margin: 0; }
 .custom-value-pack-aside .family-promo-actions .btn { min-height: 44px; flex: 1; }
+.custom-value-pack-aside .family-promo-instructions { width: 100%; }
+.custom-value-pack-aside .family-promo-instructions h4 { margin: 0 0 3px; color: var(--ink); }
+.custom-value-pack-aside .family-promo-instructions p { margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.45; }
 .custom-value-pack .btn:disabled { cursor: not-allowed; opacity: .45; }
 
 .testimonials { display: grid; gap: 8px; }
@@ -457,6 +460,7 @@ button { cursor: pointer; }
   .custom-value-pack-aside img { grid-row: span 2; max-height: 130px; }
   .custom-value-pack-aside > strong { align-self: end; }
   .custom-value-pack-aside .family-promo-actions { align-self: start; }
+  .custom-value-pack-aside .family-promo-instructions { grid-column: 1 / -1; }
   .checkout-layout { grid-template-columns: 1fr; }
   .footer { grid-template-columns: 1fr 1fr; }
 }

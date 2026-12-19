@@ -79,7 +79,7 @@ function ProductVisual({ type = "SINGLE PACK", product, compact = false }) {
   );
 }
 
-function FamilyCustomizer({ initial, onChange }) {
+function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
   const [dist, setDist] = useState(initial || { L: 20, XL: 10, XXL: 10 });
   useEffect(() => setDist(initial || { L: 20, XL: 10, XXL: 10 }), [initial?.L, initial?.XL, initial?.XXL]);
   const total = dist.L + dist.XL + dist.XXL;
@@ -100,8 +100,10 @@ function FamilyCustomizer({ initial, onChange }) {
 
   return (
     <div className="customizer">
-      <h4>Choose your 40-pad mix</h4>
-      <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
+      {showInstructions && <>
+        <h4>Choose your 40-pad mix</h4>
+        <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
+      </>}
       <div className="family-presets" aria-label="Preset size mixes">
         {FAMILY_PRESETS.map(preset => <button
           className={activePreset === preset.name ? "active" : ""}
@@ -178,7 +180,7 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
         <span className="eyebrow">BUILD YOUR OWN MIX</span>
         <h2>Create Your Own Value Pack</h2>
         <p>40 pads · ₹699 · Free delivery</p>
-        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} />
+        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} />
       </div>
       <div className="custom-value-pack-aside">
         <img src={product.image} alt="Custom Value Pack of sanitary pads" />
@@ -186,6 +188,10 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
         <div className="family-promo-actions">
           <button className="btn outline" disabled={!valid} onClick={() => onAdd(product)}>Add to Cart</button>
           <button className="btn primary" disabled={!valid} onClick={() => onBuy(product)}>Buy Now</button>
+        </div>
+        <div className="family-promo-instructions">
+          <h4>Choose your 40-pad mix</h4>
+          <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
         </div>
       </div>
     </section>
