@@ -59,7 +59,7 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
 
   const address = {
     fullName: "Test Customer", phone: "1234567890", house: "12 Example Road",
-    email: "Customer@Example.Test", city: "Pune", state: "Maharashtra", pin: "411001"
+    email: "Customer@Example.Test", street: "Example Road", city: "Pune", state: "Maharashtra", pin: "411001"
   };
   await client.post("/api/account/addresses").send(address).expect(201);
   const invalidFamily = await client.post("/api/cart/family/validate")
@@ -132,7 +132,7 @@ test("guest checkout works without an account and protects order tracking with i
   const guest = request.agent(app);
   const address = {
     fullName: "Guest Customer", phone: "1234567890", house: "14 Sample Street",
-    city: "Pune", state: "Maharashtra", pin: "411001"
+    street: "Sample Street", city: "Pune", state: "Maharashtra", pin: "411001"
   };
   const started = await guest.post("/api/payments/orders").send({
     address,

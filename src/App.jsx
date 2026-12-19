@@ -17,6 +17,8 @@ function getPageFromPath(pathname) {
   if (pathname === "/orders") return "orders";
   if (pathname === "/admin") return "admin";
   if (pathname === "/about" || pathname === "/why" || pathname === "/faqs" || pathname === "/contact") return pathname.slice(1);
+  if (pathname === "/privacy-policy") return "privacy-policy";
+  if (pathname === "/terms-and-conditions") return "terms-and-conditions";
   if (/^\/products\/[^/]+\/reviews$/.test(pathname)) return "product-reviews";
   if (/^\/products\/[^/]+$/.test(pathname)) return "detail";
   if (/^\/orders\/[^/]+$/.test(pathname)) return "order-detail";
@@ -24,20 +26,28 @@ function getPageFromPath(pathname) {
 }
 
 function productDisplayName(product) {
-  const sizeCount = product.size.split(" / ").length;
-  const lengths = (product.length.match(/\d+/g) || []).slice(0, sizeCount);
-  const lengthLabel = `${lengths.join(" / ")} mm`;
-  const flowLevels = product.flow.toLowerCase().replace(/\s+flow/g, "").split(/\s*,\s*/);
-  const titleCase = value => value.charAt(0).toUpperCase() + value.slice(1);
-  const flowLabel = flowLevels.length === 1
-    ? `${titleCase(flowLevels[0])} Flow`
-    : `${flowLevels.slice(0, -1).map(titleCase).join(", ")} & ${titleCase(flowLevels[flowLevels.length - 1])} Flow`;
-  return `CareN Safe Premium Sanitary Pads – ${product.size} (${lengthLabel}), ${flowLabel} (Pack of ${product.padCount})`;
+  if (product.type === "FAMILY PACK") return `Custom Value Pack · ${product.padCount} pads`;
+  const sizeNames = { L: "Large", XL: "Extra Large", XXL: "XXL" };
+  const length = (product.length.match(/\d+/) || [])[0];
+  const flow = product.flow.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
+  return `${sizeNames[product.size] || product.size} · ${flow} · ${length} mm · ${product.padCount} pads`;
+}
+
+const FAMILY_PRESETS = [
+  { name: "Recommended Mix", distribution: { L: 20, XL: 10, XXL: 10 } },
+  { name: "Regular Flow", distribution: { L: 20, XL: 20, XXL: 0 } },
+  { name: "Heavy Flow", distribution: { L: 10, XL: 10, XXL: 20 } }
+];
+
+function isValidFamilyDistribution(distribution) {
+  const values = ["L", "XL", "XXL"].map(size => distribution[size]);
+  return values.reduce((sum, value) => sum + value, 0) === 40 &&
+    values.filter(value => value >= 10).length >= 2 &&
+    values.every(value => value === 0 || (value >= 10 && value % 10 === 0));
 }
 
 const Icon = ({ name, size = 20 }) => {
   const paths = {
-    search: <><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></>,
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3-7 8-7s8 3 8 7"/></>,
     cart: <><path d="M3 4h2l2.5 11h9.5l2-7H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></>,
     truck: <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
@@ -71,44 +81,49 @@ function ProductVisual({ type = "SINGLE PACK", product, compact = false }) {
 
 function FamilyCustomizer({ initial, onChange }) {
   const [dist, setDist] = useState(initial || { L: 20, XL: 10, XXL: 10 });
+  useEffect(() => setDist(initial || { L: 20, XL: 10, XXL: 10 }), [initial?.L, initial?.XL, initial?.XXL]);
   const total = dist.L + dist.XL + dist.XXL;
-  const validSizes = Object.values(dist).filter(v => v >= 10).length >= 2;
-  const valid = total === 40 && validSizes && [dist.L, dist.XL, dist.XXL].every(v => v === 0 || v >= 10) && [dist.L, dist.XL, dist.XXL].every(v => v % 10 === 0);
+  const valid = isValidFamilyDistribution(dist);
+  const activePreset = FAMILY_PRESETS.find(preset =>
+    ["L", "XL", "XXL"].every(size => preset.distribution[size] === dist[size])
+  )?.name;
+  const update = next => {
+    setDist(next);
+    onChange?.(next);
+  };
 
   const change = (size, delta) => {
-    const sizes = ["L", "XL", "XXL"];
-    const next = { ...dist };
-    if (delta > 0) {
-      const donor = sizes.find(other => other !== size && next[other] >= 20);
-      if (!donor) return;
-      next[size] += 10;
-      next[donor] -= 10;
-    } else {
-      if (next[size] < 10) return;
-      next[size] -= 10;
-      const recipient = sizes.find(other => other !== size && Object.values({ ...next, [other]: next[other] + 10 }).filter(quantity => quantity >= 10).length >= 2);
-      if (!recipient) return;
-      next[recipient] += 10;
-    }
-    setDist(next);
-    if (onChange) onChange(next, true);
+    const nextTotal = total + delta;
+    if (dist[size] + delta < 0 || nextTotal > 40) return;
+    update({ ...dist, [size]: dist[size] + delta });
   };
 
   return (
     <div className="customizer">
-      <h4>Customize 40 pads</h4>
-      <p>Select at least two sizes. Quantities must be multiples of 10.</p>
+      <h4>Choose your 40-pad mix</h4>
+      <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
+      <div className="family-presets" aria-label="Preset size mixes">
+        {FAMILY_PRESETS.map(preset => <button
+          className={activePreset === preset.name ? "active" : ""}
+          type="button"
+          key={preset.name}
+          aria-pressed={activePreset === preset.name}
+          onClick={() => update({ ...preset.distribution })}
+        >{preset.name}</button>)}
+      </div>
       {["L", "XL", "XXL"].map(size => (
         <div className="size-row" key={size}>
-          <span><b>{size}</b> <small>{size === "L" ? "280 mm" : size === "XL" ? "320 mm" : "350 mm"}</small></span>
+          <span><b>{size === "L" ? "Large" : size === "XL" ? "Extra Large" : "XXL"} ({size})</b> <small>{size === "L" ? "Normal flow · 280 mm" : size === "XL" ? "Medium flow · 320 mm" : "Heavy / night flow · 350 mm"}</small></span>
           <div className="stepper">
             <button type="button" onClick={() => change(size, -10)} aria-label={`Decrease ${size}`} disabled={dist[size] < 10}>−</button>
             <strong>{dist[size]}</strong>
-            <button type="button" onClick={() => change(size, 10)} aria-label={`Increase ${size}`} disabled={!["L", "XL", "XXL"].some(other => other !== size && dist[other] >= 20)}>+</button>
+            <button type="button" onClick={() => change(size, 10)} aria-label={`Increase ${size}`} disabled={total >= 40}>+</button>
           </div>
         </div>
       ))}
-      <div className={valid ? "total valid" : "total invalid"}>{total} / 40 pads · {valid ? "Ready to add" : "Choose a valid mix"}</div>
+      <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
+        {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
+      </div>
     </div>
   );
 }
@@ -119,6 +134,12 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
     : undefined;
   const originalPrice = singlePackPrice ? singlePackPrice * 4 : undefined;
   const savings = originalPrice && originalPrice > product.price ? originalPrice - product.price : 0;
+  const sizeNames = { L: "Large", XL: "Extra Large", XXL: "XXL" };
+  const sizeLabel = product.size === "XXL" ? "XXL" : `${sizeNames[product.size] || product.size} (${product.size})`;
+  const length = (product.length.match(/\d+/) || [])[0];
+  const flow = product.flow.toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
+  const reviewCount = product.reviewCount ?? 0;
+  const rating = Number(product.averageRating || 0);
 
   return (
     <article className="product-card">
@@ -126,9 +147,13 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
         <ProductVisual type={product.type} product={product} />
       </button>
       <div className="card-body">
-        <span className="tag">{product.type}</span>
-        <h3>{productDisplayName(product)}</h3>
-        <div className="rating" aria-label={`${product.reviewCount ?? 0} approved customer reviews`}><span>☆ ☆ ☆ ☆ ☆</span><small>{product.reviewCount ?? 0}</small></div>
+        {product.type === "VALUE PACK" && <span className="tag">BEST VALUE · 40 PADS</span>}
+        <h3>{product.type === "FAMILY PACK" ? "Custom Value Pack" : sizeLabel}</h3>
+        {product.type !== "FAMILY PACK" && <p className="variant">{flow} · {length} mm · {product.padCount} pads</p>}
+        {reviewCount > 0 && <div className="rating" aria-label={`${rating.toFixed(1)} out of 5 from ${reviewCount} approved reviews`}>
+          <span>{"★".repeat(Math.round(rating))}{"☆".repeat(5 - Math.round(rating))}</span>
+          <small>{rating.toFixed(1)} · {reviewCount}</small>
+        </div>}
         <div className="card-bottom">
           <div className="price-row">
             <strong>₹{product.price}</strong>
@@ -141,6 +166,98 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
+  if (!product) return null;
+  const valid = isValidFamilyDistribution(familyDist);
+  return (
+    <section className="custom-value-pack" id="custom-value-pack">
+      <div className="custom-value-pack-copy">
+        <span className="eyebrow">BUILD YOUR OWN MIX</span>
+        <h2>Create Your Own Value Pack</h2>
+        <p>40 pads · ₹699 · Free delivery</p>
+        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} />
+      </div>
+      <div className="custom-value-pack-aside">
+        <img src={product.image} alt="Custom Value Pack of sanitary pads" />
+        <strong>₹{product.price}</strong>
+        <div className="family-promo-actions">
+          <button className="btn outline" disabled={!valid} onClick={() => onAdd(product)}>Add to Cart</button>
+          <button className="btn primary" disabled={!valid} onClick={() => onBuy(product)}>Buy Now</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function HomeReviews({ products, onViewAll }) {
+  const eligible = products.filter(product => (product.reviewCount ?? 0) > 0);
+  const [reviews, setReviews] = useState([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!eligible.length) {
+      setReviews([]);
+      setError("");
+      return;
+    }
+    let active = true;
+    Promise.all(eligible.map(product => api(`/api/products/${encodeURIComponent(product.id)}/reviews`)))
+      .then(results => {
+        if (active) {
+          setReviews(results.flatMap(result => result.reviews));
+          setError("");
+        }
+      })
+      .catch(reason => {
+        if (active) setError(`Customer reviews could not be loaded: ${reason.message}`);
+      });
+    return () => { active = false; };
+  }, [products]);
+
+  if (!eligible.length || (!reviews.length && !error)) return null;
+  return (
+    <section className="testimonials">
+      <div className="testimonial-title"><b>Customer reviews</b></div>
+      {error && <p className="review-load-error" role="status">{error}</p>}
+      {reviews.slice(0, 3).map(review => <blockquote key={review.id}>
+        <p>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)} · {review.body}</p>
+        <footer>{review.name} · Verified purchase</footer>
+      </blockquote>)}
+      {reviews.length > 0 && <button className="btn outline" onClick={onViewAll}>Read all reviews</button>}
+    </section>
+  );
+}
+
+function LegalDraftPage({ page }) {
+  const privacy = page === "privacy-policy";
+  return (
+    <section className="store-page legal-draft-page">
+      <h1>{privacy ? "Privacy Policy" : "Terms and Conditions"}</h1>
+      <p className="draft-notice">Draft for owner review — this is not final legal copy and should not be published until reviewed and completed.</p>
+      {privacy ? <>
+        <h2>Information used for orders</h2>
+        <p>When you place an order, CareNSafe processes your name, phone number, delivery address, order contents, and payment and fulfillment status to create and deliver the order. Email is optional.</p>
+        <p>When you enter a PIN code during checkout, it is sent to the third-party lookup service at api.postalpincode.in to prefill city, district, and state.</p>
+        <h2>Payments</h2>
+        <p>Payments are presented through Razorpay Checkout. Review Razorpay’s privacy information for details about data it processes during payment.</p>
+        <h2>Storage and service providers</h2>
+        <p>Order data is stored to support order processing and tracking. The final policy must identify all service providers, retention periods, data access and deletion procedures, and a verified contact for privacy requests.</p>
+        <h2>Before publication</h2>
+        <p>Confirm the legal business identity, privacy contact, applicable jurisdiction, data retention rules, and complete list of third parties with the business owner and legal adviser.</p>
+      </> : <>
+        <h2>Orders and payment</h2>
+        <p>Product prices are shown in Indian rupees. Online payment is required; Cash on Delivery is not available. An order is confirmed after payment is successfully verified.</p>
+        <h2>Shipping</h2>
+        <p>Shipping is free when the cart subtotal is above ₹390. A ₹25 shipping charge applies to subtotals of ₹390 or less. Delivery estimates are not currently published.</p>
+        <h2>Changes and returns</h2>
+        <p>Cancellation, return, replacement, and refund terms must be supplied and approved by the business before publication.</p>
+        <h2>Before publication</h2>
+        <p>Confirm the legal business identity, customer support contact, serviceable regions, applicable jurisdiction, and final cancellation and refund process with the business owner and legal adviser.</p>
+      </>}
+    </section>
   );
 }
 
@@ -159,13 +276,13 @@ function InfoPage({ page, onHome }) {
       {page === "about" && (
         <div className="info-page-panels">
           <section><h2>Comfort for different flow levels</h2><p>The catalogue includes L, XL, and XXL pads in 280 mm, 320 mm, and 350 mm lengths, with options for normal, medium, and heavy flow.</p></section>
-          <section><h2>Choose the pack that suits you</h2><p>Shop single packs, 40-pad value packs, or build a Family Pack with a mix of sizes.</p></section>
+          <section><h2>Choose the pack that suits you</h2><p>Choose a 10-pad pack, a 40-pad value pack, or build a Custom Value Pack with a mix of sizes.</p></section>
         </div>
       )}
 
       {page === "why" && (
         <div className="info-page-panels why-panels">
-          <section><h2>Soft, breathable comfort</h2><p>Hot-air cotton top sheet and a breathable back sheet are designed to support comfort and airflow.</p></section>
+          <section><h2>Find your fit</h2><p>Choose from three pad lengths and flow options to find the coverage that suits your day.</p></section>
           <section><h2>Absorbency and leak-lock layers</h2><p>The catalogue describes Japanese Sumitomo SAP, dual airlaid layers, and a 9-layer protective structure.</p></section>
           <section><h2>Protection for your routine</h2><p>Choose the length and flow option that fits your day, including extra-long coverage for heavy-flow and overnight use.</p></section>
           <section><h2>Skin-conscious materials</h2><p>Product details describe skin-safe materials and a soft, gentle top sheet.</p></section>
@@ -174,7 +291,7 @@ function InfoPage({ page, onHome }) {
 
       {page === "faqs" && (
         <div className="info-page-faqs">
-          <details><summary>How do I customize the Family Pack?</summary><p>Choose at least two of L, XL, and XXL. Each selected size must have at least 10 pads and the total must equal 40.</p></details>
+          <details><summary>How do I customize the Custom Value Pack?</summary><p>Choose a preset mix or adjust L, XL, and XXL quantities. The total must equal 40 pads.</p></details>
           <details><summary>How many pads are in a Value Pack?</summary><p>Each Value Pack in the catalogue contains 40 pads.</p></details>
           <details><summary>When is shipping free?</summary><p>Shipping is free on orders above ₹390.</p></details>
           <details><summary>Can I shop without an account?</summary><p>Yes. You can browse products, add items to your cart, and complete checkout as a guest. No customer account is required.</p></details>
@@ -191,11 +308,9 @@ function InfoPage({ page, onHome }) {
   );
 }
 
-function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onSearch, onHome, onNavigate }) {
-  const [productsOpen, setProductsOpen] = useState(false);
+function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onNavigate }) {
   const go = id => {
     setMenuOpen(false);
-    setProductsOpen(false);
     onNavigate(id);
   };
   return (
@@ -204,23 +319,15 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onSearch, onHome, on
         <button className="brand" onClick={() => go("home")}><img src="/caren-safe-logo.png" alt="CareN Safe" /></button>
         <button className="hamburger" onClick={() => setMenuOpen(v => !v)} aria-label="Toggle navigation"><Icon name={menuOpen ? "close" : "menu"} /></button>
         <div className={`nav-links ${menuOpen ? "open" : ""}`}>
-          <button onClick={() => go("home")}>Home</button>
-          <div className="dropdown">
-            <button onClick={() => setProductsOpen(v => !v)}>Products⌄</button>
-            {productsOpen && <div className="dropdown-menu"><button onClick={() => go("value-packs")}>Value Packs</button><button onClick={() => go("family-pack")}>Family Pack</button><button onClick={() => go("single-listing")}>Single Packs</button></div>}
-          </div>
+          <button onClick={() => go("shop")}>Shop</button>
           <button onClick={() => go("about")}>About</button>
-          <button onClick={() => go("why")}>Why CareNSafe?</button>
-          <button onClick={() => go("faqs")}>FAQs</button>
-          <button onClick={() => go("reviews")}>Reviews</button>
           <button onClick={() => go("contact")}>Contact</button>
         </div>
         <div className="nav-icons">
-          <button onClick={onSearch} aria-label="Search"><Icon name="search"/></button>
           <button className="cart-button" onClick={onCart} aria-label={`Cart with ${cartCount} items`}><Icon name="cart"/>{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </nav>
-      <div className="announcement"><span><Icon name="truck" size={18}/> Free shipping above ₹390</span><span><Icon name="shield" size={18}/> Trusted by millions</span></div>
+      <div className="announcement"><span><Icon name="truck" size={18}/> Free shipping on orders above ₹390</span></div>
     </header>
   );
 }
@@ -236,17 +343,17 @@ function Storefront() {
   const [modal, setModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [familyDist, setFamilyDist] = useState({ L: 20, XL: 10, XXL: 10 });
-  const [search, setSearch] = useState("");
+  const [packSize, setPackSize] = useState(10);
   const [products, setProducts] = useState(PRODUCTS);
   const [apiError, setApiError] = useState("");
   const productId = location.pathname.split("/")[2];
 
   const setPageWithRoute = (nextPage, identifier) => {
     const paths = {
-      home: "/", "value-packs": "/value-packs", "single-packs": "/single-packs",
+      home: "/", shop: "/#choose-size", "value-packs": "/value-packs", "single-packs": "/single-packs",
       "family-pack": "/family-pack", cart: "/cart", checkout: "/checkout",
       orders: "/orders", admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
-      contact: "/contact"
+      contact: "/contact", "privacy-policy": "/privacy-policy", "terms-and-conditions": "/terms-and-conditions"
     };
     const path = nextPage === "detail" || nextPage === "product-reviews"
       ? `/products/${encodeURIComponent(identifier || selectedProduct?.id || "family")}${nextPage === "product-reviews" ? "/reviews" : ""}`
@@ -276,6 +383,11 @@ function Storefront() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
+  useEffect(() => {
+    if (location.hash) {
+      requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+    }
+  }, [location.hash]);
 
   useEffect(() => {
     const routeProduct = products.find(product => product.id === productId);
@@ -283,12 +395,9 @@ function Storefront() {
   }, [productId, products]);
 
   const addToCart = (product, { navigateToCart = true } = {}) => {
-    if (product.type === "FAMILY PACK") {
-      const valid = familyDist.L + familyDist.XL + familyDist.XXL === 40 &&
-        Object.values(familyDist).filter(v => v >= 10).length >= 2 &&
-        Object.values(familyDist).every(v => v === 0 || v >= 10) &&
-        Object.values(familyDist).every(v => v % 10 === 0);
-      if (!valid) { setModal({ type: "family-error" }); return; }
+    if (product.type === "FAMILY PACK" && !isValidFamilyDistribution(familyDist)) {
+      setModal({ type: "family-error" });
+      return;
     }
     setCart(prev => {
       if (editingCartKey) {
@@ -319,10 +428,7 @@ function Storefront() {
   const navigateToCheckout = () => navigate("/checkout");
 
   const buyNow = product => {
-    if (product.type === "FAMILY PACK" &&
-        (familyDist.L + familyDist.XL + familyDist.XXL !== 40 ||
-         Object.values(familyDist).filter(value => value >= 10).length < 2 ||
-         Object.values(familyDist).some(value => value !== 0 && (value < 10 || value % 10 !== 0)))) {
+    if (product.type === "FAMILY PACK" && !isValidFamilyDistribution(familyDist)) {
       setModal({ type: "family-error" });
       return;
     }
@@ -334,11 +440,19 @@ function Storefront() {
   const openDetails = product => { setEditingCartKey(null); setSelectedProduct(product); setPageWithRoute("detail", product.id); };
   const navigateToInfoPage = nextPage => { setEditingCartKey(null); setModal(null); setPageWithRoute(nextPage); };
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(p => `${p.name} ${p.size} ${p.flow} ${p.type}`.toLowerCase().includes(q));
-  }, [products, search]);
+  const homeProducts = useMemo(() => products.filter(product =>
+    product.type === (packSize === 10 ? "SINGLE PACK" : "VALUE PACK")
+  ), [products, packSize]);
+  const navigateToShop = () => {
+    setEditingCartKey(null);
+    setModal(null);
+    if (location.pathname === "/") {
+      if (location.hash !== "#choose-size") navigate("/#choose-size");
+      document.getElementById("choose-size")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setPageWithRoute("shop");
+  };
 
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const displayedProduct = productId
@@ -357,7 +471,7 @@ function Storefront() {
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onSearch={() => setModal({type:"search"})} onHome={returnHome} onNavigate={navigateToInfoPage} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
 
       <main className={`site-main page-${page}`}>
         {page !== "home" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
@@ -365,72 +479,61 @@ function Storefront() {
         {page === "home" ? <>
         <section className="hero" id="home">
           <div className="hero-content">
-            <span className="eyebrow">PURE COTTON. REAL COMFORT.</span>
-            <h1>Designed for<br/>Comfort.<br/><em>Crafted with<br/>Pure Cotton.</em></h1>
-            <p>Thoughtful protection, breathable comfort, and confidence for every day of your cycle.</p>
+            <span className="eyebrow">CARENSAFE SANITARY PADS</span>
+            <h1>Find your size.<br/><em>Shop with ease.</em></h1>
+            <button className="btn primary hero-button" onClick={navigateToShop}>Shop now <span>→</span></button>
           </div>
           <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" /></div>
         </section>
 
         <section className="benefits" aria-label="CareNSafe benefits">
-          {[["truck","Free Shipping","above ₹390"],["shield","Trusted Quality","100% Safe & Reliable"],["heart","Pure Cotton","Gentle on Skin"],["user","Dedicated Support","Here for you"]].map(([icon,title,copy]) => <div key={title}><Icon name={icon} size={26}/><span><b>{title}</b><small>{copy}</small></span></div>)}
+          {[["truck","Free shipping","Above ₹390"],["shield","Guest checkout","No account needed"],["heart","3 simple sizes","L · XL · XXL"],["user","Secure payment","Via Razorpay"]].map(([icon,title,copy]) => <div key={title}><Icon name={icon} size={26}/><span><b>{title}</b><small>{copy}</small></span></div>)}
         </section>
 
-        <section className="catalog-section" id="value-packs">
-          <div className="value-banner"><img src="/background-combo.webp" alt="" /><span>🏷️ Value Pack</span><h2>Value Pack -<br/>Free Shipping</h2><p>Top picks our customers love.</p></div>
-          <section className="value-products" aria-labelledby="value-products-title">
-            <div className="section-heading"><div><span>BEST VALUE</span><h2 id="value-products-title">Value Packs</h2></div></div>
-            <div className="product-grid value-grid">{filtered.filter(p=>p.type==="VALUE PACK").map(p=><ProductCard key={p.id} product={p} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow}/>)}</div>
-          </section>
+        <section className="catalog-section choose-size-section" id="choose-size">
+          <div className="choose-size-heading">
+            <div><span className="eyebrow">THREE SIZES. EASY CHOICE.</span><h2>Choose your size</h2></div>
+            <div className="pack-size-toggle" role="group" aria-label="Choose pack size">
+              <button className={packSize === 10 ? "active" : ""} aria-pressed={packSize === 10} onClick={() => setPackSize(10)}>10 pads</button>
+              <button className={packSize === 40 ? "active" : ""} aria-pressed={packSize === 40} onClick={() => setPackSize(40)}>40 pads · Best value</button>
+            </div>
+          </div>
+          <div className="product-grid size-product-grid">
+            {homeProducts.map(product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />)}
+          </div>
         </section>
 
-        <section className="home-promos">
-          <article className="promo-tile family-promo" id="family-pack">
-            <div><h2>Family Pack</h2><b>Customize Your Pack</b><p>40 Pads · Choose L, XL, XXL</p><div className="family-promo-actions"><button className="btn outline" onClick={() => setPageWithRoute("family-pack")}>Customize Pack</button><button className="btn primary" onClick={() => setPageWithRoute("family-pack")}>Book Now</button></div></div>
-            <img src="/family_pack_L_XL_XXL.WebP" alt="CareNSafe Family Pack" />
-          </article>
-        </section>
+        <CustomValuePack product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} />
+        <HomeReviews products={products} onViewAll={() => setPageWithRoute("reviews")} />
 
-        <section className="catalog-section extra-products" id="single-listing">
-          <div className="section-heading"><div><span>EVERYDAY COMFORT</span><h2>Single Packs</h2></div></div>
-          <div className="product-grid">{filtered.filter(p=>p.type==="SINGLE PACK").map(p=><ProductCard key={p.id} product={p} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow}/>)}</div>
-        </section>
-
-        <section className="testimonials">
-          <div className="testimonial-title"><span>⭐</span><b>What Our Customers Say</b></div>
-          <blockquote><p>Only reviews from paid, delivered orders appear after moderation.</p><footer>Verified customer feedback</footer></blockquote>
-          <button className="btn outline" onClick={() => setPageWithRoute("reviews")}>Read customer reviews</button>
-        </section>
-
-        </> : page === "value-packs" ? <ProductListingPage title="Value Packs" description="40-pad packs for everyday value." products={filtered.filter(product => product.type === "VALUE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
-          : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={filtered.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
-          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
+        </> : page === "value-packs" ? <ProductListingPage title="Value Packs" description="40-pad packs for everyday value." products={products.filter(product => product.type === "VALUE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
+          : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={products.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
+          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={navigateToShop} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
           : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} /> : <section className="store-page"><h1>Product not found</h1></section>
-          : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={() => setPageWithRoute("value-packs")} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
+          : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={navigateToShop} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
           : page === "checkout" ? <CheckoutPage cart={cart} onPaid={onPaid} />
           : page === "orders" ? <section className="store-page"><h1>Order tracking</h1><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
           : page === "admin" ? <AdminPage />
-          : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={returnHome} />
+          : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
+          : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}
       </main>
 
       {page === "home" && <footer className="footer" id="contact">
         <div><h3><img src="/caren-safe-logo.png" alt="CareN Safe" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
-        <div><h4>Quick Links</h4><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("why")}>Why CareNSafe?</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button><button onClick={()=>navigateToInfoPage("reviews")}>Reviews</button><button onClick={()=>navigateToInfoPage("contact")}>Contact</button></div>
-        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><p>Privacy Policy</p><p>Terms and Conditions</p></div>
-        <div><h4>Newsletter</h4><div className="newsletter"><input placeholder="Email address" aria-label="Email address"/><button>→</button></div></div>
-        <div className="footer-legal"><span>© 2024 CareNSafe. All rights reserved.</span><span>Privacy Policy &nbsp; | &nbsp; Terms & Conditions</span></div>
+        <div><h4>Explore</h4><button onClick={navigateToShop}>Shop</button><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button></div>
+        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
+        <div className="footer-legal"><span>© {new Date().getFullYear()} CareNSafe. All rights reserved.</span></div>
       </footer>}
 
       {modal && (
         <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&closeModal()}>
           <div className={`modal ${modal.type==="cart"?"cart-modal":""}`} role="dialog" aria-modal="true">
             <button className="modal-close" onClick={closeModal} aria-label="Close"><Icon name="close"/></button>
-            {modal.type==="search" && <><h2>Search products</h2><input className="search-input" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search size, flow or pack..." autoFocus/><div className="search-results">{filtered.map(p=><button key={p.id} onClick={()=>openDetails(p)}><span>{p.type} · {p.size}</span><strong>₹{p.price}</strong></button>)}</div></>}
-            {modal.type==="family-error" && <div className="success-modal"><h2>Invalid Family Pack mix</h2><p>Select at least two sizes and distribute exactly 40 pads in multiples of 10.</p><button className="btn primary" onClick={closeModal}>Edit Mix</button></div>}
+            {modal.type==="family-error" && <div className="success-modal"><h2>Complete your 40-pad mix</h2><p>Choose at least two sizes and adjust the quantities until the total is exactly 40 pads.</p><button className="btn primary" onClick={closeModal}>Edit Mix</button></div>}
           </div>
         </div>
       )}
@@ -441,9 +544,14 @@ function Storefront() {
 function ProductDetailPage({ product, products, familyDist, setFamilyDist, onAdd, onBuy, onHome, onReviews, editing }) {
   if (!product) return <div className="store-page"><p>Loading product…</p></div>;
   const isFamilyPack = product.type === "FAMILY PACK";
+  const reviewCount = product.reviewCount || 0;
+  const detailSummary = isFamilyPack
+    ? "Choose a preset mix or build your own combination of L, XL, and XXL pads."
+    : `${product.size} · ${product.flow.toLowerCase()} · ${product.length} · ${product.padCount} pads per pack.`;
+  const verifiedFeatures = product.features.filter(feature => !/\bcotton\b/i.test(feature));
   return (
     <div className="store-page detail-page">
-      <div className="breadcrumbs"><button onClick={onHome}>Home</button><span>›</span><button onClick={onHome}>Products</button><span>›</span><b>{isFamilyPack ? "Family Pack" : product.type === "VALUE PACK" ? "Value Pack" : "Single Pack"}</b></div>
+      <div className="breadcrumbs"><button onClick={onHome}>Shop</button><span>›</span><b>{isFamilyPack ? "Custom Value Pack" : product.type === "VALUE PACK" ? "40-pad Value Pack" : "10-pad Pack"}</b></div>
       <section className="detail-page-content">
         <div className="detail-gallery">
           <div className="detail-main-image"><img src={product.image} alt={productDisplayName(product)} /></div>
@@ -453,20 +561,22 @@ function ProductDetailPage({ product, products, familyDist, setFamilyDist, onAdd
         </div>
         <div className="detail-purchase">
           <h1>{productDisplayName(product)}</h1>
-          <div className="detail-rating"><span>{product.averageRating ? `${"★".repeat(Math.round(product.averageRating))}${"☆".repeat(5 - Math.round(product.averageRating))}` : "☆☆☆☆☆"}</span><b>{product.averageRating ? `${product.averageRating.toFixed(1)}/5 · ${product.reviewCount} approved reviews` : "No ratings yet · 0 reviews"}</b></div>
-          <p>{product.description}</p>
+          {reviewCount > 0 && <div className="detail-rating"><span>{"★".repeat(Math.round(product.averageRating || 0))}{"☆".repeat(5 - Math.round(product.averageRating || 0))}</span><b>{Number(product.averageRating || 0).toFixed(1)}/5 · {reviewCount} approved reviews</b></div>}
+          <p>{detailSummary}</p>
           <div className="detail-meta"><span>{product.length}</span><span>{product.flow}</span><span>{product.padCount} pads</span></div>
-          <p className="detail-tagline">{product.tagline}</p>
           <strong className="detail-price">₹{product.price}.00 INR</strong>
-          {isFamilyPack && <><h3>Select Your Sizes (Total: 40 Pads)</h3><FamilyCustomizer initial={familyDist} onChange={setFamilyDist} /></>}
+          {isFamilyPack && <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} />}
           <div className="detail-page-actions">
-            <button className="btn primary" onClick={()=>onAdd(product)}>{editing ? "Update Cart Item" : "🛒 Add to Cart"}</button>
-            {!editing && <button className="btn primary" onClick={()=>onBuy(product)}>⚡ Buy Now</button>}
+            <button className="btn primary" disabled={isFamilyPack && !isValidFamilyDistribution(familyDist)} onClick={()=>onAdd(product)}>{editing ? "Update Cart Item" : "Add to Cart"}</button>
+            {!editing && <button className="btn primary" disabled={isFamilyPack && !isValidFamilyDistribution(familyDist)} onClick={()=>onBuy(product)}>Buy Now</button>}
           </div>
         </div>
       </section>
-      <div className="detail-tab-content"><h2>Key Features &amp; Benefits</h2><ul className="feature-list">{product.features.map(feature=><li key={feature}>{feature}</li>)}</ul></div>
-      <button className="btn outline" onClick={onReviews}>Customer reviews ({product.reviewCount || 0})</button>
+      {verifiedFeatures.length > 0 && <details className="product-details-accordion">
+        <summary>Product details</summary>
+        <ul className="feature-list">{verifiedFeatures.map(feature=><li key={feature}>{feature}</li>)}</ul>
+      </details>}
+      {reviewCount > 0 && <button className="btn outline" onClick={onReviews}>Customer reviews ({reviewCount})</button>}
     </div>
   );
 }
@@ -576,7 +686,7 @@ function CartPage({ cart, setCart, subtotal, onHome, onEdit, onCheckout }) {
         <div className="cart-page-grid">
           <div className="cart-page-items">{cart.map(item=><article className="cart-page-item" key={item.key}>
             <img src={item.product.image} alt={productDisplayName(item.product)} />
-            <div className="cart-item-copy"><h2>{productDisplayName(item.product)}</h2><strong>₹{item.product.price}.00</strong><div className="cart-item-rating">No ratings yet</div>{item.distribution&&<p className="cart-distribution">L: {item.distribution.L} | XL: {item.distribution.XL} | XXL: {item.distribution.XXL}</p>}</div>
+            <div className="cart-item-copy"><h2>{productDisplayName(item.product)}</h2><strong>₹{item.product.price}.00</strong>{item.distribution&&<p className="cart-distribution">L: {item.distribution.L} | XL: {item.distribution.XL} | XXL: {item.distribution.XXL}</p>}</div>
             <div className="cart-item-controls"><div className="stepper"><button aria-label="Decrease quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:Math.max(1,x.quantity-1)}:x))}>−</button><strong>{item.quantity}</strong><button aria-label="Increase quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity+1}:x))}>+</button></div><b>₹{item.product.price*item.quantity}.00</b><div className="cart-item-actions"><button className="edit-item" onClick={()=>onEdit(item)}>Edit</button><button className="remove-item" onClick={()=>setCart(prev=>prev.filter(x=>x.key!==item.key))} aria-label="Remove item">Remove</button></div></div>
           </article>)}</div>
           <aside className="order-summary"><h2>Order Summary</h2><div><span>Subtotal</span><b>₹{subtotal.toLocaleString("en-IN")}.00</b></div><div><span>Shipping Charges</span><b>₹{shipping.toFixed(2)}</b></div>{shipping===0&&<p className="shipping-applied">✓ Free Shipping Applied</p>}<hr/><div className="summary-grand"><b>Total</b><strong>₹{(subtotal+shipping).toLocaleString("en-IN")}.00</strong></div><button className="btn primary" onClick={onCheckout}>Proceed to Checkout →</button></aside>

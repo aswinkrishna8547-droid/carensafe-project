@@ -40,7 +40,7 @@ app.use(helmet({
       scriptSrc: ["'self'", "https://checkout.razorpay.com"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
+      connectSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com", "https://api.postalpincode.in"],
       frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
       fontSrc: ["'self'", "data:"]
     }
@@ -295,7 +295,7 @@ app.post("/api/products/:productId/reviews", requireUser, async (req, res, next)
 
 app.post("/api/cart/family/validate", (req, res) => {
   const valid = validFamilyDistribution(req.body?.distribution);
-  res.status(valid ? 200 : 400).json({ valid, message: valid ? "Valid distribution" : "Invalid Family Pack distribution" });
+  res.status(valid ? 200 : 400).json({ valid, message: valid ? "Valid distribution" : "Invalid Custom Value Pack distribution" });
 });
 
 app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, next) => {
@@ -320,10 +320,10 @@ app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, ne
       const cartItem = combined.get(product.catalogId);
       const distribution = cartItem.distribution || { L: 0, XL: 0, XXL: 0 };
       if (product.type === "FAMILY PACK" && !validFamilyDistribution(distribution)) {
-        throw Object.assign(new Error("Family Pack must contain 40 pads in valid size increments."), { status: 400 });
+        throw Object.assign(new Error("Custom Value Pack must contain 40 pads in valid size increments."), { status: 400 });
       }
       if (product.type !== "FAMILY PACK" && cartItem.distribution) {
-        throw Object.assign(new Error("Only Family Packs accept a size distribution."), { status: 400 });
+        throw Object.assign(new Error("Only Custom Value Packs accept a size distribution."), { status: 400 });
       }
       return {
         product: product._id, productId: product.catalogId, name: product.name, image: product.image,

@@ -55,8 +55,32 @@ function loadRazorpayCheckout() {
 export function CheckoutPage({ cart, onPaid }) {
   const [address, setAddress] = useState({ fullName: "", phone: "", email: "", house: "", street: "", city: "", district: "", state: "", pin: "", landmark: "" });
   const [error, setError] = useState("");
+  const [pinLookupMessage, setPinLookupMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const change = event => setAddress(current => ({ ...current, [event.target.name]: event.target.value }));
+  const lookupPin = async () => {
+    const pin = address.pin.trim();
+    if (!/^\d{6}$/.test(pin)) {
+      setPinLookupMessage("Enter a 6-digit PIN code to look up your location.");
+      return;
+    }
+    setPinLookupMessage("Looking up your city and state…");
+    try {
+      const response = await fetch(`https://api.postalpincode.in/pincode/${encodeURIComponent(pin)}`);
+      if (!response.ok) throw new Error("PIN lookup is unavailable.");
+      const [result] = await response.json();
+      const location = result?.Status === "Success" ? result.PostOffice?.[0] : null;
+      if (!location) throw new Error("No location was found for this PIN.");
+      const city = [location.Block, location.Division, location.District]
+        .find(value => typeof value === "string" && value.trim() && value.toLowerCase() !== "na") || "";
+      setAddress(current => current.pin.trim() === pin
+        ? { ...current, city, district: location.District || "", state: location.State || "" }
+        : current);
+      setPinLookupMessage("Location filled from your PIN. Please check the address details.");
+    } catch (lookupError) {
+      setPinLookupMessage(`${lookupError.message} Enter your city, district, and state manually.`);
+    }
+  };
 
   const submit = async event => {
     event.preventDefault();
@@ -118,20 +142,57 @@ export function CheckoutPage({ cart, onPaid }) {
       <div className="checkout-layout">
         <form id="checkout-address" className="address-form" onSubmit={submit}>
           <h2>Delivery address</h2>
-          {[
-            ["fullName", "Full name"], ["phone", "Phone number"], ["email", "Email (optional)"], ["house", "House / building name"],
-            ["street", "Street / locality"], ["city", "City / town"], ["district", "District"],
-            ["state", "State"], ["pin", "PIN code"], ["landmark", "Landmark (optional)"]
-          ].map(([name, label]) => <input key={name} name={name} type={name === "email" ? "email" : "text"} autoComplete={name === "fullName" ? "name" : name === "phone" ? "tel" : name === "email" ? "email" : "off"} value={address[name] || ""} onChange={change} placeholder={label} required={!["email", "landmark"].includes(name)} />)}
+          <div className="checkout-address-fields">
+            <label className="checkout-field checkout-field-wide">Full name
+              <input name="fullName" autoComplete="name" value={address.fullName} onChange={change} required />
+            </label>
+            <label className="checkout-field">Mobile number
+              <input name="phone" type="tel" autoComplete="tel" value={address.phone} onChange={change} required />
+            </label>
+            <label className="checkout-field">PIN code
+              <input name="pin" inputMode="numeric" autoComplete="postal-code" pattern="[0-9]{6}" maxLength="6" value={address.pin} onChange={change} onBlur={lookupPin} required />
+              <small className="pin-lookup-disclosure">Your PIN is sent to an address lookup service to fill city, district, and state.</small>
+            </label>
+            <p className="pin-lookup-message" role="status">{pinLookupMessage}</p>
+            <label className="checkout-field checkout-field-wide">House name / number
+              <input name="house" autoComplete="address-line1" value={address.house} onChange={change} required />
+            </label>
+            <label className="checkout-field checkout-field-wide">Street / locality
+              <input name="street" autoComplete="address-line2" value={address.street} onChange={change} required />
+            </label>
+            <label className="checkout-field">City / town
+              <input name="city" autoComplete="address-level2" value={address.city} onChange={change} required />
+            </label>
+            <label className="checkout-field">District (optional)
+              <input name="district" value={address.district} onChange={change} />
+            </label>
+            <label className="checkout-field">State
+              <input name="state" autoComplete="address-level1" value={address.state} onChange={change} required />
+            </label>
+            <label className="checkout-field">Email (optional)
+              <input name="email" type="email" autoComplete="email" value={address.email} onChange={change} />
+            </label>
+            <label className="checkout-field checkout-field-wide">Landmark (optional)
+              <input name="landmark" value={address.landmark} onChange={change} />
+            </label>
+          </div>
         </form>
         <aside className="order-summary">
           <h2>Order summary</h2>
           {cart.map(item => <div className="summary-item" key={item.key}>
-            <span>{item.product.name} — {item.product.size}<small>Qty {item.quantity}{item.distribution ? ` · L:${item.distribution.L} XL:${item.distribution.XL} XXL:${item.distribution.XXL}` : ""}</small></span>
+            <span>{item.distribution ? "Custom Value Pack" : `${item.product.size} · ${item.product.padCount} pads`}<small>Qty {item.quantity}{item.distribution ? ` · L:${item.distribution.L} XL:${item.distribution.XL} XXL:${item.distribution.XXL}` : ""}</small></span>
             <b>₹{item.product.price * item.quantity}</b>
           </div>)}
-          <div className="summary-total"><span>Subtotal</span><strong>₹{cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0)}</strong></div>
-          <p>Shipping is calculated securely when your order is created.</p>
+          {(() => {
+            const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+            const shipping = subtotal > 390 ? 0 : 25;
+            return <>
+              <div className="summary-total"><span>Subtotal</span><strong>₹{subtotal.toLocaleString("en-IN")}.00</strong></div>
+              <div className="summary-total"><span>Shipping</span><strong>{shipping === 0 ? "Free" : `₹${shipping}.00`}</strong></div>
+              <div className="summary-total checkout-payable"><span>Total payable</span><strong>₹{(subtotal + shipping).toLocaleString("en-IN")}.00</strong></div>
+            </>;
+          })()}
+          <p>Pay online with UPI, cards, and other Razorpay-enabled methods. Cash on Delivery is not available.</p>
           <button className="btn primary checkout-button" form="checkout-address" type="submit" disabled={busy || !cart.length}>{busy ? "Processing…" : "Pay securely with Razorpay"}</button>
         </aside>
       </div>

@@ -48,25 +48,27 @@ To use `essencewyd.com`, add it under the Vercel project's **Settings → Domain
 ## Routes
 
 - `/` — home page
-- `/value-packs`, `/single-packs`, `/family-pack` — catalogue and Family Pack pages
+- `/value-packs`, `/single-packs`, `/family-pack` — catalogue and Custom Value Pack pages (`/family-pack` remains as a legacy URL)
 - `/products/:productId` and `/products/:productId/reviews` — product details and approved reviews/review submission
 - `/cart`, `/checkout`, `/login` — cart, authenticated checkout, and account access
 - `/orders` and `/orders/:orderNumber` — order history and shipment tracking
-- `/about`, `/why`, `/faqs`, `/contact` — informational pages
+- `/about`, `/why`, `/faqs`, `/contact`, `/privacy-policy`, `/terms-and-conditions` — informational pages; privacy and terms are draft copy requiring review before publication
 - `/admin` — staff fulfillment and review moderation dashboard
 
 Navigation uses browser history, so direct links, Back, and Forward work. The server falls back to the React app for page routes.
 
 ## Catalogue
 
-The shared catalogue in `src/catalog.js` seeds MongoDB with the initial product records. MongoDB is authoritative for storefront product reads and checkout prices after the records have been seeded. The catalogue currently contains three 10-pad Single Packs, three 40-pad Value Packs, and one 40-pad Family Pack, with prices and product details defined in the source catalogue.
+The shared catalogue in `src/catalog.js` seeds MongoDB with the initial product records. MongoDB is authoritative for storefront product reads and checkout prices after the records have been seeded. The catalogue currently contains three 10-pad Single Packs, three 40-pad Value Packs, and one 40-pad Custom Value Pack, with prices and product details defined in the source catalogue.
 
-Family Pack distribution must total exactly 40 pads, use increments of 10, and include at least two sizes.
+Custom Value Pack distribution must total exactly 40 pads, use increments of 10, and include at least two sizes.
 
 ## Commerce and operations
 
 - Sign-up/login use bcrypt password hashes and an HTTP-only, same-site session cookie. Login attempts are rate-limited.
 - Cart contents remain in browser storage, but the server re-reads product prices and calculates shipping/totals before creating a Razorpay order.
+- Checkout can use a third-party Indian PIN lookup service to prefill city, district, and state. The lookup sends the entered PIN code to `api.postalpincode.in`; customers can edit the returned address details.
+- Product material wording avoids cotton-composition claims until confirmed by the manufacturer.
 - Razorpay payment is marked paid only after the backend validates the checkout signature and confirms a captured payment for the expected amount and currency. Configure the webhook URL as `/api/payments/webhook` and use the matching webhook secret.
 - After payment, the staff dashboard can move an order through processing, shipped, out for delivery, and delivered; shipment updates and HTTPS tracking details are saved to MongoDB.
 - Reviews can be submitted only by the signed-in owner of an order containing that product after payment and delivery. Reviews remain pending until an administrator approves them; approved ratings update product averages.
