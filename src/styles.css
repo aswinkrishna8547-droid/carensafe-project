@@ -142,8 +142,11 @@ button { cursor: pointer; }
 .detail-gallery { min-width: 0; }
 .detail-main-image { height: 250px; display: grid; place-items: center; overflow: hidden; border: 1px solid #e8e2f5; border-radius: 9px; background: white; box-shadow: 0 4px 12px #3210860d; }
 .detail-main-image img { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
-.detail-thumbnails { display: flex; gap: 8px; margin-top: 8px; }
-.detail-thumbnails img { width: 52px; height: 42px; object-fit: contain; border: 1px solid #e3dcf0; border-radius: 5px; background: white; }
+.detail-thumbnails { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.detail-thumbnail { width: 68px; height: 54px; display: grid; place-items: center; padding: 3px; border: 2px solid #e3dcf0; border-radius: 6px; background: white; }
+.detail-thumbnail img { width: 100%; height: 100%; object-fit: contain; }
+.detail-thumbnail[aria-pressed="true"] { border-color: var(--purple); box-shadow: 0 0 0 2px #4b0ab422; }
+.detail-thumbnail:focus-visible { outline: 2px solid var(--purple-dark); outline-offset: 2px; }
 .detail-purchase { padding: 8px 8px 0 0; }
 .detail-purchase h1 { margin: 0 0 6px; color: var(--ink); font-size: 1.5625rem; }
 .detail-rating { display: flex; align-items: center; gap: 8px; margin: 5px 0 9px; font-size: 0.75rem; }
@@ -441,11 +444,12 @@ button { cursor: pointer; }
 .customizer .stepper button:disabled { cursor: not-allowed; opacity: .4; }
 .customizer .stepper strong { min-width: 42px; text-align: center; }
 .custom-value-pack .total { margin: 8px 0 0; font-weight: 700; }
-.custom-value-pack-aside { display: grid; align-content: center; justify-items: center; gap: 10px; }
+.custom-value-pack-aside { position: relative; display: grid; align-content: center; justify-items: center; gap: 10px; }
+.custom-value-pack-link { position: absolute; z-index: 1; inset: 0; cursor: pointer; }
 .custom-value-pack-aside img { width: 100%; max-height: 210px; object-fit: contain; }
 .custom-value-pack-aside .total { width: 100%; margin: 0; }
 .custom-value-pack-aside > strong { color: var(--ink); font-size: 1.5rem; }
-.custom-value-pack-aside .family-promo-actions { width: 100%; margin: 0; }
+.custom-value-pack-aside .family-promo-actions { position: relative; z-index: 2; width: 100%; margin: 0; }
 .custom-value-pack-aside .family-promo-actions .btn { min-height: 44px; flex: 1; }
 .custom-value-pack-aside .family-promo-instructions { width: 100%; }
 .custom-value-pack-aside .family-promo-instructions h4 { margin: 0 0 3px; color: var(--ink); }

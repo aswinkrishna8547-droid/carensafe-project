@@ -171,7 +171,7 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
   );
 }
 
-function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
+function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd, onBuy }) {
   if (!product) return null;
   const valid = isValidFamilyDistribution(familyDist);
   const total = familyDist.L + familyDist.XL + familyDist.XXL;
@@ -184,6 +184,12 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
         <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} showTotal={false} />
       </div>
       <div className="custom-value-pack-aside">
+        <a
+          className="custom-value-pack-link"
+          href={`/products/${product.id}`}
+          aria-label="View custom value pack details"
+          onClick={event => { event.preventDefault(); onDetails(product); }}
+        />
         <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
           {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
         </div>
@@ -533,13 +539,13 @@ function Storefront() {
           </div>
         </section>
 
-        <CustomValuePack product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} />
+        <CustomValuePack product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />
         <HomeReviews products={products} onViewAll={() => setPageWithRoute("reviews")} />
 
         </> : page === "value-packs" ? <ProductListingPage title="Value Packs" description="40-pad packs for everyday value." products={products.filter(product => product.type === "VALUE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
           : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={products.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
-          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={navigateToShop} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
-          : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} products={products} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
+          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={navigateToShop} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
+          : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={navigateToShop} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
           : page === "checkout" ? <CheckoutPage cart={cart} onPaid={onPaid} />
@@ -571,22 +577,45 @@ function Storefront() {
   );
 }
 
-function ProductDetailPage({ product, products, familyDist, setFamilyDist, onAdd, onBuy, onHome, onReviews, editing }) {
+function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, onHome, onReviews, editing }) {
+  const [selectedGalleryImage, setSelectedGalleryImage] = useState({ productId: null, index: 0 });
   if (!product) return <div className="store-page"><p>Loading product…</p></div>;
   const isFamilyPack = product.type === "FAMILY PACK";
   const reviewCount = product.reviewCount || 0;
   const detailSummary = isFamilyPack
     ? "Choose a preset mix or build your own combination of L, XL, and XXL pads."
     : `${product.size} · ${product.flow.toLowerCase()} · ${product.length} · ${product.padCount} pads per pack.`;
+  const protectionImage = product.type === "SINGLE PACK"
+    ? { L: "/protection_normal.WebP", XL: "/protection-medium.WebP", XXL: "/protection_heavy.WebP" }[product.size]
+    : product.type === "VALUE PACK" ? "/protection_combo.WebP" : null;
+  const galleryImages = [
+    { src: product.image, alt: productDisplayName(product) },
+    ...(protectionImage ? [{ src: protectionImage, alt: `Protection details for ${product.size} ${product.type.toLowerCase()}` }] : [])
+  ];
+  const selectedImageIndex = selectedGalleryImage.productId === product.id ? selectedGalleryImage.index : 0;
+  const selectedImage = galleryImages[selectedImageIndex] || galleryImages[0];
   const verifiedFeatures = product.features.filter(feature => !/\bcotton\b/i.test(feature));
   return (
     <div className="store-page detail-page">
       <div className="breadcrumbs"><button onClick={onHome}>Shop</button><span>›</span><b>{isFamilyPack ? "Custom Value Pack" : product.type === "VALUE PACK" ? "40-pad Value Pack" : "10-pad Pack"}</b></div>
       <section className="detail-page-content">
         <div className="detail-gallery">
-          <div className="detail-main-image"><img src={product.image} alt={productDisplayName(product)} /></div>
-          <div className="detail-thumbnails">
-            {[product, ...products.filter(item => item.id !== product.id && item.type === product.type)].slice(0, 4).map((item, index)=><img key={`${item.id}-${index}`} src={item.image} alt={`${item.size} product view`} />)}
+          <div className="detail-main-image" role="region" aria-label={galleryImages.length > 1 ? "Product image gallery" : "Product image"}>
+            <img key={selectedImage.src} src={selectedImage.src} alt={selectedImage.alt} />
+          </div>
+          <div className="detail-thumbnails" role="group" aria-label="Choose a product image">
+            {galleryImages.map((image, index) => (
+              <button
+                key={image.src}
+                type="button"
+                className="detail-thumbnail"
+                aria-label={`Show image ${index + 1}: ${image.alt}`}
+                aria-pressed={selectedImageIndex === index}
+                onClick={() => setSelectedGalleryImage({ productId: product.id, index })}
+              >
+                <img src={image.src} alt="" />
+              </button>
+            ))}
           </div>
         </div>
         <div className="detail-purchase">
