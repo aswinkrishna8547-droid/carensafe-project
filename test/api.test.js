@@ -175,6 +175,22 @@ test("guest checkout works without an account and protects order tracking with i
   assert.equal(guestOrder.address.fullName, "Guest Customer");
 });
 
+test("admin deletion permanently removes an order and requires the admin key", async () => {
+  const created = await request(app).post("/api/payments/orders").send({
+    address: {
+      fullName: "Delete Test", phone: "1234567890", house: "1 Test Street", street: "Test Street",
+      city: "Pune", state: "Maharashtra", pin: "411001"
+    },
+    items: [{ productId: "value-l", quantity: 1 }]
+  }).expect(201);
+  const { orderNumber } = created.body.order;
+
+  await request(app).delete(`/api/admin/orders/${orderNumber}`).expect(401);
+  await request(app).delete(`/api/admin/orders/${orderNumber}`)
+    .set("X-Admin-Key", process.env.ADMIN_API_KEY).expect(204);
+  assert.equal(await Order.exists({ orderNumber }), null);
+});
+
 test("payment webhook signatures are accepted only for the configured secret", async () => {
   const order = await Order.findOne({ paymentStatus: "paid" });
   const payload = Buffer.from(JSON.stringify({

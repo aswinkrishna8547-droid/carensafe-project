@@ -445,6 +445,18 @@ app.get("/api/admin/orders", requireAdmin, async (req, res, next) => {
   }
 });
 
+app.delete("/api/admin/orders/:orderNumber", requireAdmin, async (req, res, next) => {
+  try {
+    const order = await Order.findOne({ orderNumber: req.params.orderNumber });
+    if (!order) return res.status(404).json({ error: "Order not found." });
+    await Review.deleteMany({ order: order._id });
+    await order.deleteOne();
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.patch("/api/admin/orders/:orderNumber/fulfillment", requireAdmin, async (req, res, next) => {
   try {
     const { status, message = "" } = req.body || {};

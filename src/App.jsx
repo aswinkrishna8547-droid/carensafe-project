@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { PRODUCTS } from "./catalog.js";
 import { api, jsonBody } from "./api.js";
@@ -79,7 +79,7 @@ function ProductVisual({ type = "SINGLE PACK", product, compact = false }) {
   );
 }
 
-function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
+function FamilyCustomizer({ initial, onChange, showInstructions = true, showTotal = true }) {
   const [dist, setDist] = useState(initial || { L: 20, XL: 10, XXL: 10 });
   useEffect(() => setDist(initial || { L: 20, XL: 10, XXL: 10 }), [initial?.L, initial?.XL, initial?.XXL]);
   const total = dist.L + dist.XL + dist.XXL;
@@ -123,9 +123,9 @@ function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
           </div>
         </div>
       ))}
-      <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
+      {showTotal && <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
         {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -174,15 +174,19 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
 function CustomValuePack({ product, familyDist, setFamilyDist, onAdd, onBuy }) {
   if (!product) return null;
   const valid = isValidFamilyDistribution(familyDist);
+  const total = familyDist.L + familyDist.XL + familyDist.XXL;
   return (
     <section className="custom-value-pack" id="custom-value-pack">
       <div className="custom-value-pack-copy">
         <span className="eyebrow">BUILD YOUR OWN MIX</span>
         <h2>Create Your Own Value Pack</h2>
         <p>40 pads · ₹699 · Free delivery</p>
-        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} />
+        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} showTotal={false} />
       </div>
       <div className="custom-value-pack-aside">
+        <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
+          {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
+        </div>
         <img src={product.image} alt="Custom Value Pack of sanitary pads" />
         <strong>₹{product.price}</strong>
         <div className="family-promo-actions">
@@ -314,26 +318,37 @@ function InfoPage({ page, onHome }) {
   );
 }
 
-function Navbar({ cartCount, menuOpen, setMenuOpen, onCart, onNavigate }) {
+function Navbar({ cartCount, menuOpen, setMenuOpen, hideAnnouncement, onCart, onNavigate }) {
+  const navRef = useRef(null);
   const go = id => {
     setMenuOpen(false);
     onNavigate(id);
   };
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnOutsideClick = event => {
+      if (!navRef.current?.contains(event.target)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => document.removeEventListener("pointerdown", closeOnOutsideClick);
+  }, [menuOpen, setMenuOpen]);
+
   return (
     <header>
-      <nav className="navbar">
+      <nav className="navbar" ref={navRef}>
         <button className="brand" onClick={() => go("home")}><img src="/caren-safe-logo.png" alt="CareN Safe" /></button>
         <button className="hamburger" onClick={() => setMenuOpen(v => !v)} aria-label="Toggle navigation"><Icon name={menuOpen ? "close" : "menu"} /></button>
         <div className={`nav-links ${menuOpen ? "open" : ""}`}>
-          <button onClick={() => go("shop")}>Shop</button>
           <button onClick={() => go("about")}>About</button>
+          <button onClick={() => go("why")}>Why CareNSafe</button>
           <button onClick={() => go("contact")}>Contact</button>
         </div>
         <div className="nav-icons">
           <button className="cart-button" onClick={onCart} aria-label={`Cart with ${cartCount} items`}><Icon name="cart"/>{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </nav>
-      <div className="announcement"><span><Icon name="truck" size={18}/> Free shipping on orders above ₹390</span></div>
+      {!hideAnnouncement && <div className="announcement"><span><Icon name="truck" size={18}/> Free shipping on orders above ₹390</span></div>}
     </header>
   );
 }
@@ -343,6 +358,7 @@ function Storefront() {
   const navigate = useNavigate();
   const page = getPageFromPath(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [adminLoggedIn, setAdminLoggedIn] = useState(false);
   const [cart, setCart] = useState(() => readStored("cns-cart", []));
   const [editingCartKey, setEditingCartKey] = useState(null);
   const [user, setUser] = useState(null);
@@ -353,6 +369,10 @@ function Storefront() {
   const [products, setProducts] = useState(PRODUCTS);
   const [apiError, setApiError] = useState("");
   const productId = location.pathname.split("/")[2];
+
+  useEffect(() => {
+    if (page !== "admin" && adminLoggedIn) setAdminLoggedIn(false);
+  }, [page, adminLoggedIn]);
 
   const setPageWithRoute = (nextPage, identifier) => {
     const paths = {
@@ -477,17 +497,16 @@ function Storefront() {
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} hideAnnouncement={page === "admin" && adminLoggedIn} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
 
       <main className={`site-main page-${page}`}>
-        {page !== "home" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
+        {page !== "home" && page !== "admin" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
         {apiError && <p className="api-error" role="alert">{apiError}</p>}
         {page === "home" ? <>
         <section className="hero" id="home">
           <div className="hero-content">
             <span className="eyebrow">CARENSAFE SANITARY PADS</span>
-            <h1>Find your size.<br/><em>Shop with ease.</em></h1>
-            <button className="btn primary hero-button" onClick={navigateToShop}>Shop now <span>→</span></button>
+            <h1><span>Designed for Comfort</span><br/><em>Crafted with Pure Cotton</em></h1>
           </div>
           <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" /></div>
         </section>
@@ -522,7 +541,7 @@ function Storefront() {
           : page === "orders" ? <section className="store-page"><h1>Order tracking</h1><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
-          : page === "admin" ? <AdminPage />
+          : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} onLogout={returnHome} />
           : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
           : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}

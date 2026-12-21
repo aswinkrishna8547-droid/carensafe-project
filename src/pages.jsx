@@ -200,7 +200,7 @@ export function CheckoutPage({ cart, onPaid }) {
   );
 }
 
-export function AdminPage() {
+export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} }) {
   const [key, setKey] = useState("");
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -208,11 +208,16 @@ export function AdminPage() {
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [search, setSearch] = useState("");
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [editingOrderId, setEditingOrderId] = useState(null);
+  const [openActionsId, setOpenActionsId] = useState(null);
 
   const adminRequest = (path, options = {}) => api(path, { ...options, headers: { ...options.headers, "X-Admin-Key": key } });
-  const refresh = async () => {
+  const refresh = async ({ clearMessage = true } = {}) => {
     setError("");
-    setMessage("");
+    if (clearMessage) setMessage("");
     setBusy(true);
     try {
       const [orderResult, reviewResult] = await Promise.all([
@@ -221,12 +226,33 @@ export function AdminPage() {
       setOrders(orderResult.orders);
       setReviews(reviewResult.reviews);
       setReady(true);
+      onAuthStateChange(true);
     } catch (requestError) {
       setError(requestError.message);
       setReady(false);
+      onAuthStateChange(false);
     } finally {
       setBusy(false);
     }
+  };
+
+  const logout = () => {
+    setKey("");
+    setOrders([]);
+    setReviews([]);
+    setReady(false);
+    setShowKey(false);
+    setSearch("");
+    setError("");
+    setMessage("");
+    onAuthStateChange(false);
+    onLogout();
+  };
+
+  const toggleOrder = order => {
+    setExpandedOrderId(current => current === order.id ? null : order.id);
+    setEditingOrderId(null);
+    setOpenActionsId(null);
   };
 
   const updateOrder = async (order, event) => {
@@ -243,7 +269,21 @@ export function AdminPage() {
         })
       });
       setMessage(`Updated ${order.orderNumber}.`);
-      await refresh();
+      setEditingOrderId(null);
+      await refresh({ clearMessage: false });
+    } catch (requestError) { setError(requestError.message); }
+  };
+
+  const deleteOrder = async order => {
+    if (!window.confirm(`Permanently delete order ${order.orderNumber} and its linked reviews? This cannot be undone. This will not remove payment records from Razorpay.`)) return;
+    setError(""); setMessage("");
+    try {
+      await adminRequest(`/api/admin/orders/${encodeURIComponent(order.orderNumber)}`, { method: "DELETE" });
+      setOrders(current => current.filter(item => item.id !== order.id));
+      setExpandedOrderId(null);
+      setEditingOrderId(null);
+      setOpenActionsId(null);
+      setMessage(`Deleted order ${order.orderNumber}.`);
     } catch (requestError) { setError(requestError.message); }
   };
 
@@ -255,31 +295,112 @@ export function AdminPage() {
     } catch (requestError) { setError(requestError.message); }
   };
 
+  const filteredOrders = orders.filter(order =>
+    JSON.stringify(order).toLowerCase().includes(search.trim().toLowerCase())
+  );
+
   return (
     <section className="store-page admin-page">
       <h1>Store administration</h1>
-      <p>Restrict this page to trusted staff. The admin key is sent to the server for each request and is not saved by this page.</p>
-      <form className="admin-key-form" onSubmit={event => { event.preventDefault(); refresh(); }}>
-        <input type="password" value={key} onChange={event => setKey(event.target.value)} placeholder="Admin API key" autoComplete="off" required />
-        <button className="btn primary" disabled={busy}>{busy ? "Loading…" : "Load orders and reviews"}</button>
-      </form>
+      {!ready && <p>Restrict this page to trusted staff. The admin key is sent to the server for each request and is not saved by this page.</p>}
+      {!ready
+        ? <form className="admin-key-form" onSubmit={event => { event.preventDefault(); refresh(); }}>
+          <label className="admin-key-input-wrap">
+            <input type={showKey ? "text" : "password"} value={key} onChange={event => setKey(event.target.value)} placeholder="Admin API key" autoComplete="off" required />
+            <button type="button" className="admin-key-toggle" aria-label={showKey ? "Hide admin key" : "Show admin key"} onClick={() => setShowKey(value => !value)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </label>
+          <button className="btn primary" disabled={busy}>{busy ? "Loading…" : "Load orders and reviews"}</button>
+        </form>
+        : <button className="btn outline admin-logout" onClick={logout}>Log out</button>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {ready && <>
-        <h2>Orders ({orders.length})</h2>
-        {orders.map(order => <article className="admin-order" key={order.id}>
-          <h3>{order.orderNumber} · {order.customer?.email || `Guest · ${order.address.fullName}`}</h3>
-          <p>₹{order.total} · Payment: {order.paymentStatus} · {order.fulfillmentStatus}</p>
-          <form className="admin-fulfillment-form" onSubmit={event => { event.preventDefault(); updateOrder(order, event); }}>
-            <select name="status" defaultValue={order.fulfillmentStatus === "payment_pending" ? "processing" : order.fulfillmentStatus}>
-              {["processing", "shipped", "out_for_delivery", "delivered", "cancelled"].map(status => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
-            </select>
-            <input name="carrier" placeholder="Carrier" defaultValue={order.carrier} />
-            <input name="trackingNumber" placeholder="Tracking number" defaultValue={order.trackingNumber} />
-            <input name="trackingUrl" type="url" placeholder="HTTPS tracking URL" defaultValue={order.trackingUrl} />
-            <button className="btn outline" disabled={order.paymentStatus !== "paid"}>Save shipment update</button>
-          </form>
-        </article>)}
+        <div className="admin-orders-heading">
+          <h2>Orders ({filteredOrders.length})</h2>
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search orders, customers, addresses…" aria-label="Search order details" />
+        </div>
+        <div className="admin-orders-scroll">
+          <table className="admin-orders-table">
+            <thead><tr>
+              <th>Order ID</th><th>Customer ID / name</th><th>V qty</th><th>F qty</th><th>Rate</th><th>Order status</th><th><span className="visually-hidden">Actions</span></th>
+            </tr></thead>
+            <tbody>{filteredOrders.map(order => {
+              const expanded = expandedOrderId === order.id;
+              const valuePackQuantity = order.items.reduce((sum, item) => sum + (item.productId?.startsWith("value-") ? item.quantity : 0), 0);
+              const familyPackQuantity = order.items.reduce((sum, item) => sum + (item.productId === "family" ? item.quantity : 0), 0);
+              const customerId = order.customer?._id || order.customer?.id;
+              const customerName = order.customer?.fullName || order.address.fullName;
+              const canEdit = order.paymentStatus === "paid" && !["delivered", "cancelled"].includes(order.fulfillmentStatus);
+              return <React.Fragment key={order.id}>
+                <tr className="admin-order-row" tabIndex={0} aria-expanded={expanded}
+                  onClick={() => toggleOrder(order)}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      toggleOrder(order);
+                    }
+                  }}>
+                  <td><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></td>
+                  <td>{customerName}<small>{customerId || "Guest"}{order.customer?.email ? ` · ${order.customer.email}` : ""}</small></td>
+                  <td>{valuePackQuantity}</td>
+                  <td>{familyPackQuantity}</td>
+                  <td>₹{order.total}</td>
+                  <td><span className={`admin-order-status ${order.fulfillmentStatus}`}>{order.fulfillmentStatus.replaceAll("_", " ")}</span></td>
+                  <td className="admin-order-menu-cell" onClick={event => event.stopPropagation()}>
+                    <button className="admin-order-menu-trigger" type="button" aria-label={`Actions for ${order.orderNumber}`} aria-expanded={openActionsId === order.id}
+                      onClick={() => setOpenActionsId(current => current === order.id ? null : order.id)}>⋮</button>
+                    {openActionsId === order.id && <div className="admin-order-menu">
+                      <button type="button" onClick={() => { setExpandedOrderId(order.id); setEditingOrderId(order.id); setOpenActionsId(null); }}>Edit</button>
+                      <button type="button" onClick={() => deleteOrder(order)}>Delete</button>
+                    </div>}
+                  </td>
+                </tr>
+                {expanded && <tr className="admin-order-detail-row"><td colSpan="7">
+                  <div className="admin-order-details">
+                    <section><h3>Customer and delivery</h3>
+                      <p><b>{customerName}</b>{order.customer?.email && <> · {order.customer.email}</>}</p>
+                      <p>{order.address.phone}{order.address.email ? ` · ${order.address.email}` : ""}</p>
+                      <p>{order.address.house}, {order.address.street}{order.address.landmark ? `, ${order.address.landmark}` : ""}</p>
+                      <p>{[order.address.city, order.address.district, order.address.state, order.address.pin].filter(Boolean).join(", ")}</p>
+                    </section>
+                    <section><h3>Order and payment</h3>
+                      <p>Subtotal: ₹{order.subtotal} · Shipping: ₹{order.shipping} · Total: ₹{order.total}</p>
+                      <p>Payment: {order.paymentStatus} · Fulfillment: {order.fulfillmentStatus}</p>
+                      <p>Placed: {new Date(order.createdAt).toLocaleString()}</p>
+                    </section>
+                    <section className="admin-order-items"><h3>Items</h3>
+                      {order.items.map((item, index) => <p key={`${item.productId}-${index}`}>
+                        <b>{item.name}</b> · Qty {item.quantity} · ₹{item.unitPrice} each
+                        {item.distribution && ` · L ${item.distribution.L}, XL ${item.distribution.XL}, XXL ${item.distribution.XXL}`}
+                      </p>)}
+                    </section>
+                    <section><h3>Shipping</h3>
+                      <p>Carrier: {order.carrier || "—"} · Tracking: {order.trackingNumber || "—"}</p>
+                      {order.trackingUrl && <p><a href={order.trackingUrl} target="_blank" rel="noreferrer">Open tracking link</a></p>}
+                      {order.shippingUpdates?.map((update, index) => <p key={`${update.status}-${index}`}>{new Date(update.at).toLocaleString()} · {update.status}: {update.message}</p>)}
+                    </section>
+                  </div>
+                  {editingOrderId === order.id && <form className="admin-fulfillment-form" onSubmit={event => { event.preventDefault(); updateOrder(order, event); }}>
+                    <select name="status" defaultValue={order.fulfillmentStatus === "payment_pending" ? "processing" : order.fulfillmentStatus} disabled={!canEdit}>
+                      {["processing", "shipped", "out_for_delivery", "delivered", "cancelled"].map(status => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+                    </select>
+                    <input name="carrier" placeholder="Carrier" defaultValue={order.carrier} disabled={!canEdit} />
+                    <input name="trackingNumber" placeholder="Tracking number" defaultValue={order.trackingNumber} disabled={!canEdit} />
+                    <input name="trackingUrl" type="url" placeholder="HTTPS tracking URL" defaultValue={order.trackingUrl} disabled={!canEdit} />
+                    <button className="btn outline" disabled={!canEdit}>Save fulfillment changes</button>
+                    {!canEdit && <small>Only paid, open orders can be edited.</small>}
+                  </form>}
+                </td></tr>}
+              </React.Fragment>;
+            })}</tbody>
+          </table>
+          {!filteredOrders.length && <p className="admin-orders-empty">No orders match your search.</p>}
+        </div>
         <h2>Pending reviews ({reviews.length})</h2>
         {reviews.map(review => <article className="admin-review" key={review.id}>
           <h3>{review.productId} · {review.rating}/5 · {review.customer?.email}</h3>
