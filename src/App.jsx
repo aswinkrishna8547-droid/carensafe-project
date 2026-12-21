@@ -34,9 +34,9 @@ function productDisplayName(product) {
 }
 
 const FAMILY_PRESETS = [
-  { name: "Recommended Mix", distribution: { L: 20, XL: 10, XXL: 10 } },
-  { name: "Regular Flow", distribution: { L: 20, XL: 20, XXL: 0 } },
-  { name: "Heavy Flow", distribution: { L: 10, XL: 10, XXL: 20 } }
+  { name: "Recommended Mix", summary: "20 L · 10 XL · 10 XXL", distribution: { L: 20, XL: 10, XXL: 10 } },
+  { name: "Regular Flow", summary: "20 L · 20 XL", distribution: { L: 20, XL: 20, XXL: 0 } },
+  { name: "Heavy Flow", summary: "10 L · 10 XL · 20 XXL", distribution: { L: 10, XL: 10, XXL: 20 } }
 ];
 
 function isValidFamilyDistribution(distribution) {
@@ -79,11 +79,9 @@ function ProductVisual({ type = "SINGLE PACK", product, compact = false }) {
   );
 }
 
-function FamilyCustomizer({ initial, onChange, showInstructions = true, showTotal = true }) {
+function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
   const [dist, setDist] = useState(initial || { L: 20, XL: 10, XXL: 10 });
   useEffect(() => setDist(initial || { L: 20, XL: 10, XXL: 10 }), [initial?.L, initial?.XL, initial?.XXL]);
-  const total = dist.L + dist.XL + dist.XXL;
-  const valid = isValidFamilyDistribution(dist);
   const activePreset = FAMILY_PRESETS.find(preset =>
     ["L", "XL", "XXL"].every(size => preset.distribution[size] === dist[size])
   )?.name;
@@ -92,17 +90,19 @@ function FamilyCustomizer({ initial, onChange, showInstructions = true, showTota
     onChange?.(next);
   };
 
-  const change = (size, delta) => {
-    const nextTotal = total + delta;
-    if (dist[size] + delta < 0 || nextTotal > 40) return;
-    update({ ...dist, [size]: dist[size] + delta });
-  };
+  useEffect(() => {
+    if (!activePreset) {
+      const recommended = { ...FAMILY_PRESETS[0].distribution };
+      setDist(recommended);
+      onChange?.(recommended);
+    }
+  }, [activePreset, onChange]);
 
   return (
     <div className="customizer">
       {showInstructions && <>
         <h4>Choose your 40-pad mix</h4>
-        <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
+        <p>Select a preset to choose your 40-pad mix.</p>
       </>}
       <div className="family-presets" aria-label="Preset size mixes">
         {FAMILY_PRESETS.map(preset => <button
@@ -111,21 +111,8 @@ function FamilyCustomizer({ initial, onChange, showInstructions = true, showTota
           key={preset.name}
           aria-pressed={activePreset === preset.name}
           onClick={() => update({ ...preset.distribution })}
-        >{preset.name}</button>)}
+        ><span>{preset.name}</span><small>{preset.summary}</small></button>)}
       </div>
-      {["L", "XL", "XXL"].map(size => (
-        <div className="size-row" key={size}>
-          <span><b>{size === "L" ? "Large" : size === "XL" ? "Extra Large" : "XXL"} ({size})</b> <small>{size === "L" ? "Normal flow · 280 mm" : size === "XL" ? "Medium flow · 320 mm" : "Heavy / night flow · 350 mm"}</small></span>
-          <div className="stepper">
-            <button type="button" onClick={() => change(size, -10)} aria-label={`Decrease ${size}`} disabled={dist[size] < 10}>−</button>
-            <strong>{dist[size]}</strong>
-            <button type="button" onClick={() => change(size, 10)} aria-label={`Increase ${size}`} disabled={total >= 40}>+</button>
-          </div>
-        </div>
-      ))}
-      {showTotal && <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
-        {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
-      </div>}
     </div>
   );
 }
@@ -174,14 +161,13 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
 function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd, onBuy }) {
   if (!product) return null;
   const valid = isValidFamilyDistribution(familyDist);
-  const total = familyDist.L + familyDist.XL + familyDist.XXL;
   return (
     <section className="custom-value-pack" id="custom-value-pack">
       <div className="custom-value-pack-copy">
         <span className="eyebrow">BUILD YOUR OWN MIX</span>
         <h2>Create Your Own Value Pack</h2>
-        <p>40 pads · ₹699 · Free delivery</p>
-        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} showTotal={false} />
+        <p>Choose a preset mix for your 40-pad pack.</p>
+        <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} />
       </div>
       <div className="custom-value-pack-aside">
         <a
@@ -190,18 +176,11 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd,
           aria-label="View custom value pack details"
           onClick={event => { event.preventDefault(); onDetails(product); }}
         />
-        <div className={valid ? "total valid" : "total invalid"} aria-live="polite">
-          {total} / 40 pads {valid ? "· Ready to add" : `· ${40 - total} left to allocate`}
-        </div>
         <img src={product.image} alt="Custom Value Pack of sanitary pads" />
         <strong>₹{product.price}</strong>
         <div className="family-promo-actions">
           <button className="btn outline" disabled={!valid} onClick={() => onAdd(product)}>Add to Cart</button>
           <button className="btn primary" disabled={!valid} onClick={() => onBuy(product)}>Buy Now</button>
-        </div>
-        <div className="family-promo-instructions">
-          <h4>Choose your 40-pad mix</h4>
-          <p>Pick a preset or adjust each size. To add pads to one size, remove them from another; the total must stay at 40.</p>
         </div>
       </div>
     </section>
