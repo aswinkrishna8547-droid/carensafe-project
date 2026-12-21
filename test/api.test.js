@@ -189,9 +189,13 @@ test("payment webhook signatures are accepted only for the configured secret", a
 });
 
 test("CORS allows the essencewyd.com storefront origin", async () => {
-  const allowed = await request(app).options("/api/products")
+  const apex = await request(app).options("/api/products")
     .set("Origin", "https://essencewyd.com").expect(204);
-  assert.equal(allowed.headers["access-control-allow-origin"], "https://essencewyd.com");
+  assert.equal(apex.headers["access-control-allow-origin"], "https://essencewyd.com");
+
+  const www = await request(app).options("/api/products")
+    .set("Origin", "https://www.essencewyd.com").expect(204);
+  assert.equal(www.headers["access-control-allow-origin"], "https://www.essencewyd.com");
 
   await request(app).options("/api/products")
     .set("Origin", "https://untrusted.example").expect(403);

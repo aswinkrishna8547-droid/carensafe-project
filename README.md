@@ -35,7 +35,7 @@ Vercel deploys one serverless API function from `api/index.js`. The rewrite in `
 
 - `MONGO_URI`
 - `JWT_SECRET` (at least 32 characters)
-- `APP_ORIGIN` (comma-separated exact storefront origins, such as `https://your-project.vercel.app,https://essencewyd.com`; include preview origins if you use them)
+- `APP_ORIGIN` (comma-separated exact storefront origins, such as `https://your-project.vercel.app,https://essencewyd.com,https://www.essencewyd.com`; include preview origins if you use them)
 - `ADMIN_API_KEY`
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
@@ -43,7 +43,7 @@ Vercel deploys one serverless API function from `api/index.js`. The rewrite in `
 
 Redeploy after adding or changing environment variables. Verify the deployment at `/api/health` and `/api/products`. Configure the Razorpay webhook to call `https://your-project.vercel.app/api/payments/webhook`. Keep credentials in Vercel's environment settings, not in source control or chat.
 
-To use `essencewyd.com`, add it under the Vercel project's **Settings → Domains**, then configure the DNS records Vercel displays at the domain's DNS provider. Set `APP_ORIGIN` to include `https://essencewyd.com` alongside any existing storefront origins, then redeploy.
+To use `essencewyd.com`, add both `essencewyd.com` and `www.essencewyd.com` under the Vercel project's **Settings → Domains**, then configure the DNS records Vercel displays at the domain's DNS provider. Set `APP_ORIGIN` to include the exact storefront origins you serve (including `https://www.essencewyd.com`) alongside any existing storefront origins, then redeploy. Also add the production website URL(s) to the allowed website origins in your Razorpay account settings; API CORS configuration does not replace Razorpay's own origin allowlist.
 
 ## Routes
 
