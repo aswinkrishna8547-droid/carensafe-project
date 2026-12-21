@@ -13,7 +13,7 @@
 
 * { box-sizing: border-box; }
 html { font-size: clamp(16px, calc(14px + .45vw), 22px); scroll-behavior: smooth; }
-body { margin: 0; min-width: 320px; padding-inline: clamp(12px, 2vw, 24px); background: #f7f6ff; font-size: 1.0625rem; }
+body { margin: 0; min-width: 320px; padding-inline: clamp(4px, .7vw, 10px); background: #f7f6ff; font-size: 1.0625rem; }
 button, input { font: inherit; }
 button { cursor: pointer; }
 
