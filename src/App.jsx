@@ -587,10 +587,13 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
     : `${product.size} · ${product.flow.toLowerCase()} · ${product.length} · ${product.padCount} pads per pack.`;
   const protectionImage = product.type === "SINGLE PACK"
     ? { L: "/protection_normal.WebP", XL: "/protection-medium.WebP", XXL: "/protection_heavy.WebP" }[product.size]
-    : product.type === "VALUE PACK" ? "/protection_combo.WebP" : null;
+    : product.type === "VALUE PACK" || isFamilyPack ? "/protection_combo.WebP" : null;
+  const protectionImageAlt = isFamilyPack
+    ? "Protection details for custom value pack"
+    : `Protection details for ${product.size} ${product.type.toLowerCase()}`;
   const galleryImages = [
     { src: product.image, alt: productDisplayName(product) },
-    ...(protectionImage ? [{ src: protectionImage, alt: `Protection details for ${product.size} ${product.type.toLowerCase()}` }] : [])
+    ...(protectionImage ? [{ src: protectionImage, alt: protectionImageAlt }] : [])
   ];
   const selectedImageIndex = selectedGalleryImage.productId === product.id ? selectedGalleryImage.index : 0;
   const selectedImage = galleryImages[selectedImageIndex] || galleryImages[0];
