@@ -200,7 +200,7 @@ export function CheckoutPage({ cart, onPaid }) {
   );
 }
 
-export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} }) {
+export function AdminPage({ onAuthStateChange = () => {} }) {
   const [key, setKey] = useState("");
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -210,6 +210,10 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
   const [busy, setBusy] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [search, setSearch] = useState("");
+  const [dateRange, setDateRange] = useState("all");
+  const [specificDate, setSpecificDate] = useState("");
+  const [specificMonth, setSpecificMonth] = useState("");
+  const [specificYear, setSpecificYear] = useState("");
   const [expandedOrderId, setExpandedOrderId] = useState(null);
   const [editingOrderId, setEditingOrderId] = useState(null);
   const [openActionsId, setOpenActionsId] = useState(null);
@@ -234,19 +238,6 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
     } finally {
       setBusy(false);
     }
-  };
-
-  const logout = () => {
-    setKey("");
-    setOrders([]);
-    setReviews([]);
-    setReady(false);
-    setShowKey(false);
-    setSearch("");
-    setError("");
-    setMessage("");
-    onAuthStateChange(false);
-    onLogout();
   };
 
   const toggleOrder = order => {
@@ -295,16 +286,53 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
     } catch (requestError) { setError(requestError.message); }
   };
 
+  const matchesDateRange = order => {
+    const date = new Date(order.createdAt);
+    if (Number.isNaN(date.getTime())) return false;
+    const now = new Date();
+    if (dateRange === "day") {
+      return date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate();
+    }
+    if (dateRange === "week") {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      const end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      return date >= start && date < end;
+    }
+    if (dateRange === "month") {
+      return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+    }
+    if (dateRange === "custom") {
+      const localDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      if (specificDate && localDate !== specificDate) return false;
+      if (specificMonth && date.getMonth() + 1 !== Number(specificMonth)) return false;
+      if (specificYear && date.getFullYear() !== Number(specificYear)) return false;
+    }
+    return true;
+  };
   const filteredOrders = orders.filter(order =>
-    JSON.stringify(order).toLowerCase().includes(search.trim().toLowerCase())
+    JSON.stringify(order).toLowerCase().includes(search.trim().toLowerCase()) &&
+    matchesDateRange(order)
+  );
+  const totalOrderQuantity = filteredOrders.reduce((total, order) =>
+    total + order.items.reduce((quantity, item) => quantity + item.quantity, 0), 0
+  );
+  const availableYears = [...new Set([
+    new Date().getFullYear(),
+    ...orders.map(order => new Date(order.createdAt).getFullYear()).filter(Number.isFinite)
+  ])].sort((a, b) => b - a);
+  const monthNames = Array.from({ length: 12 }, (_, month) =>
+    new Date(2000, month, 1).toLocaleString("en", { month: "long" })
   );
 
   return (
     <section className="store-page admin-page">
       <h1>Store administration</h1>
       {!ready && <p>Restrict this page to trusted staff. The admin key is sent to the server for each request and is not saved by this page.</p>}
-      {!ready
-        ? <form className="admin-key-form" onSubmit={event => { event.preventDefault(); refresh(); }}>
+      {!ready && <form className="admin-key-form" onSubmit={event => { event.preventDefault(); refresh(); }}>
           <label className="admin-key-input-wrap">
             <input type={showKey ? "text" : "password"} value={key} onChange={event => setKey(event.target.value)} placeholder="Admin API key" autoComplete="off" required />
             <button type="button" className="admin-key-toggle" aria-label={showKey ? "Hide admin key" : "Show admin key"} onClick={() => setShowKey(value => !value)}>
@@ -315,24 +343,45 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
             </button>
           </label>
           <button className="btn primary" disabled={busy}>{busy ? "Loading…" : "Load orders and reviews"}</button>
-        </form>
-        : <button className="btn outline admin-logout" onClick={logout}>Log out</button>}
+        </form>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {ready && <>
         <div className="admin-orders-heading">
-          <h2>Orders ({filteredOrders.length})</h2>
-          <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search orders, customers, addresses…" aria-label="Search order details" />
+          <div className="admin-orders-title">
+            <h2>Orders ({filteredOrders.length})</h2>
+            <span>Total order quantity: {totalOrderQuantity}</span>
+          </div>
+          <div className="admin-orders-controls">
+            <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search orders, customers, addresses…" aria-label="Search order details" />
+            <select value={dateRange} onChange={event => setDateRange(event.target.value)} aria-label="Filter orders by date range">
+              <option value="all">All dates</option>
+              <option value="day">Today</option>
+              <option value="week">This week</option>
+              <option value="month">This month</option>
+              <option value="custom">Choose day, month, or year</option>
+            </select>
+            {dateRange === "custom" && <>
+              <input type="date" value={specificDate} onChange={event => setSpecificDate(event.target.value)} aria-label="Choose a specific day" />
+              <select value={specificMonth} onChange={event => setSpecificMonth(event.target.value)} aria-label="Filter by month">
+                <option value="">Any month</option>
+                {monthNames.map((name, month) => <option key={name} value={month + 1}>{name}</option>)}
+              </select>
+              <select value={specificYear} onChange={event => setSpecificYear(event.target.value)} aria-label="Filter by year">
+                <option value="">Any year</option>
+                {availableYears.map(year => <option key={year} value={year}>{year}</option>)}
+              </select>
+            </>}
+          </div>
         </div>
         <div className="admin-orders-scroll">
           <table className="admin-orders-table">
             <thead><tr>
-              <th>Order ID</th><th>Customer ID / name</th><th>V qty</th><th>F qty</th><th>Rate</th><th>Order status</th><th><span className="visually-hidden">Actions</span></th>
+              <th>Order ID</th><th>Customer ID / name</th><th>Total qty</th><th>Rate</th><th>Order status</th><th><span className="visually-hidden">Actions</span></th>
             </tr></thead>
             <tbody>{filteredOrders.map(order => {
               const expanded = expandedOrderId === order.id;
-              const valuePackQuantity = order.items.reduce((sum, item) => sum + (item.productId?.startsWith("value-") ? item.quantity : 0), 0);
-              const familyPackQuantity = order.items.reduce((sum, item) => sum + (item.productId === "family" ? item.quantity : 0), 0);
+              const totalQuantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
               const customerId = order.customer?._id || order.customer?.id;
               const customerName = order.customer?.fullName || order.address.fullName;
               const canEdit = order.paymentStatus === "paid" && !["delivered", "cancelled"].includes(order.fulfillmentStatus);
@@ -347,8 +396,7 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
                   }}>
                   <td><b>{order.orderNumber}</b><small>{new Date(order.createdAt).toLocaleDateString()}</small></td>
                   <td>{customerName}<small>{customerId || "Guest"}{order.customer?.email ? ` · ${order.customer.email}` : ""}</small></td>
-                  <td>{valuePackQuantity}</td>
-                  <td>{familyPackQuantity}</td>
+                  <td>{totalQuantity}</td>
                   <td>₹{order.total}</td>
                   <td><span className={`admin-order-status ${order.fulfillmentStatus}`}>{order.fulfillmentStatus.replaceAll("_", " ")}</span></td>
                   <td className="admin-order-menu-cell" onClick={event => event.stopPropagation()}>
@@ -360,7 +408,7 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
                     </div>}
                   </td>
                 </tr>
-                {expanded && <tr className="admin-order-detail-row"><td colSpan="7">
+                {expanded && <tr className="admin-order-detail-row"><td colSpan="6">
                   <div className="admin-order-details">
                     <section><h3>Customer and delivery</h3>
                       <p><b>{customerName}</b>{order.customer?.email && <> · {order.customer.email}</>}</p>
@@ -374,10 +422,20 @@ export function AdminPage({ onAuthStateChange = () => {}, onLogout = () => {} })
                       <p>Placed: {new Date(order.createdAt).toLocaleString()}</p>
                     </section>
                     <section className="admin-order-items"><h3>Items</h3>
-                      {order.items.map((item, index) => <p key={`${item.productId}-${index}`}>
-                        <b>{item.name}</b> · Qty {item.quantity} · ₹{item.unitPrice} each
-                        {item.distribution && ` · L ${item.distribution.L}, XL ${item.distribution.XL}, XXL ${item.distribution.XXL}`}
-                      </p>)}
+                      {[
+                        { type: "S", label: "Single Pack (S)", matches: item => item.productId?.startsWith("single-") },
+                        { type: "V", label: "Value Pack (V)", matches: item => item.productId?.startsWith("value-") },
+                        { type: "F", label: "Family Pack (F)", matches: item => item.productId === "family" }
+                      ].map(group => {
+                        const items = order.items.filter(group.matches);
+                        return items.length > 0 && <div key={group.type}>
+                          <h4>{group.label}</h4>
+                          {items.map((item, index) => <p key={`${item.productId}-${index}`}>
+                            <b>{item.name}</b> · Qty {item.quantity} · ₹{item.unitPrice} each
+                            {item.distribution && ` · L ${item.distribution.L}, XL ${item.distribution.XL}, XXL ${item.distribution.XXL}`}
+                          </p>)}
+                        </div>;
+                      })}
                     </section>
                     <section><h3>Shipping</h3>
                       <p>Carrier: {order.carrier || "—"} · Tracking: {order.trackingNumber || "—"}</p>

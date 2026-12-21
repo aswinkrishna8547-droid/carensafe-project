@@ -318,7 +318,7 @@ function InfoPage({ page, onHome }) {
   );
 }
 
-function Navbar({ cartCount, menuOpen, setMenuOpen, hideAnnouncement, onCart, onNavigate }) {
+function Navbar({ cartCount, menuOpen, setMenuOpen, adminLoggedIn, hideAnnouncement, onAdminLogout, onCart, onNavigate }) {
   const navRef = useRef(null);
   const go = id => {
     setMenuOpen(false);
@@ -345,6 +345,7 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, hideAnnouncement, onCart, on
           <button onClick={() => go("contact")}>Contact</button>
         </div>
         <div className="nav-icons">
+          {adminLoggedIn && <button className="admin-nav-logout" onClick={onAdminLogout}>Log out</button>}
           <button className="cart-button" onClick={onCart} aria-label={`Cart with ${cartCount} items`}><Icon name="cart"/>{cartCount > 0 && <span>{cartCount}</span>}</button>
         </div>
       </nav>
@@ -494,10 +495,14 @@ function Storefront() {
     if (window.history.state?.idx > 0) navigate(-1);
     else returnHome();
   };
+  const logoutAdmin = () => {
+    setAdminLoggedIn(false);
+    returnHome();
+  };
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} hideAnnouncement={page === "admin" && adminLoggedIn} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} adminLoggedIn={page === "admin" && adminLoggedIn} hideAnnouncement={page === "admin" && adminLoggedIn} onAdminLogout={logoutAdmin} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
 
       <main className={`site-main page-${page}`}>
         {page !== "home" && page !== "admin" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
@@ -541,7 +546,7 @@ function Storefront() {
           : page === "orders" ? <section className="store-page"><h1>Order tracking</h1><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
-          : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} onLogout={returnHome} />
+          : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} />
           : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
           : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}

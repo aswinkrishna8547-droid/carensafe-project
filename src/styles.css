@@ -41,6 +41,7 @@ button { cursor: pointer; }
 .dropdown-menu button:hover { background: var(--lavender); }
 .nav-icons { display: flex; align-items: center; gap: 3px; }
 .nav-icons button, .hamburger { width: 28px; height: 32px; display: grid; place-items: center; position: relative; padding: 0; border: 0; background: transparent; color: var(--ink); }
+.nav-icons .admin-nav-logout { width: auto; min-width: 62px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 5px 9px; border: 1px solid #cbb8eb; border-radius: 6px; color: var(--purple); background: white; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
 .nav-icons svg { width: 17px; height: 17px; }
 .cart-button span { position: absolute; top: 0; right: 0; width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; background: #ed174b; color: white; font-size: 0.75rem; }
 .hamburger { display: none; }
@@ -223,10 +224,14 @@ button { cursor: pointer; }
 .admin-key-input-wrap input { width: 100%; min-width: 0; padding-right: 42px; }
 .admin-key-toggle { position: absolute; top: 50%; right: 7px; width: 30px; height: 30px; display: grid; place-items: center; padding: 4px; transform: translateY(-50%); border: 0; border-radius: 4px; color: var(--muted); background: transparent; }
 .admin-key-toggle svg { width: 20px; height: 20px; }
-.admin-logout { margin: 0 0 10px; }
 .admin-orders-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
 .admin-orders-heading h2 { margin: 0; }
-.admin-orders-heading input { width: min(100%, 380px); min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: white; font: inherit; }
+.admin-orders-title { display: flex; align-items: baseline; gap: 12px; }
+.admin-orders-title > span { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+.admin-orders-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.admin-orders-controls input, .admin-orders-controls select { min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: white; font: inherit; }
+.admin-orders-controls input[type="search"] { width: min(100%, 320px); }
+.admin-orders-controls input[type="date"] { width: 160px; }
 .admin-orders-scroll { overflow-x: auto; margin: 10px 0 20px; border: 1px solid var(--line); border-radius: 8px; background: white; }
 .admin-orders-table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 0.75rem; text-align: left; }
 .admin-orders-table th, .admin-orders-table td { padding: 10px 9px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -248,6 +253,7 @@ button { cursor: pointer; }
 .admin-order-details h3 { margin: 0 0 7px; color: var(--ink); font-size: 0.8125rem; }
 .admin-order-details p { margin: 4px 0; overflow-wrap: anywhere; font-size: 0.75rem; }
 .admin-order-items p + p { padding-top: 5px; border-top: 1px solid var(--line); }
+.admin-order-items h4 { margin: 8px 0 4px; color: var(--purple); font-size: 0.75rem; }
 .admin-order-detail-row .admin-fulfillment-form { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: white; }
 .admin-order-detail-row .admin-fulfillment-form small { align-self: center; color: var(--muted); }
 .admin-orders-empty { margin: 0; padding: 12px; color: var(--muted); }
@@ -525,6 +531,9 @@ button { cursor: pointer; }
 
 @media (max-width: 760px) {
   .admin-orders-heading { align-items: stretch; flex-direction: column; }
-  .admin-orders-heading input { width: 100%; max-width: none; }
+  .admin-orders-title { flex-wrap: wrap; justify-content: space-between; }
+  .admin-orders-controls { justify-content: stretch; }
+  .admin-orders-controls input, .admin-orders-controls select { width: 100%; }
   .admin-order-details { grid-template-columns: 1fr; }
+  .nav-icons .admin-nav-logout { width: auto; }
 }
