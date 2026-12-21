@@ -5,11 +5,10 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import app, { setPaymentGatewayFactory } from "../server.js";
 import vercelApi from "../api/index.js";
-import { Order } from "../server/models.js";
+import { Order, Product, Review, User } from "../server/models.js";
 import { razorpayOrderSignature, webhookSignature } from "../server/domain.js";
 import vercelConfig from "../vercel.json" with { type: "json" };
 
-process.env.JWT_SECRET = "test-only-jwt-secret-that-is-longer-than-thirty-two-characters";
 process.env.RAZORPAY_KEY_ID = "rzp_test_fixture";
 process.env.RAZORPAY_KEY_SECRET = "test-only-payment-secret";
 process.env.RAZORPAY_WEBHOOK_SECRET = "test-only-webhook-secret";
@@ -43,15 +42,7 @@ after(async () => {
   await mongo?.stop();
 });
 
-test("authenticated checkout, verified payment, fulfillment, and verified-review moderation work end to end", async () => {
-  const signup = await client.post("/api/auth/signup").send({
-    fullName: "Test Customer",
-    email: "customer@example.test",
-    phone: "1234567890",
-    password: "a-strong-test-password"
-  }).expect(201);
-  assert.equal(signup.body.user.email, "customer@example.test");
-
+test("checkout, verified payment, fulfillment, and review moderation work end to end", async () => {
   const productsResponse = await client.get("/api/products").expect(200);
   assert.equal(productsResponse.body.products.length, 7);
   const product = productsResponse.body.products.find(item => item.id === "value-l");
@@ -61,10 +52,6 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
     fullName: "Test Customer", phone: "1234567890", house: "12 Example Road",
     email: "Customer@Example.Test", street: "Example Road", city: "Pune", state: "Maharashtra", pin: "411001"
   };
-  await client.post("/api/account/addresses").send(address).expect(201);
-  const invalidFamily = await client.post("/api/cart/family/validate")
-    .send({ distribution: { L: 40, XL: 0, XXL: 0 } }).expect(400);
-  assert.equal(invalidFamily.body.valid, false);
 
   const started = await client.post("/api/payments/orders").send({
     address,
@@ -75,11 +62,9 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
   assert.equal(started.body.payment.keyId, "rzp_test_fixture");
   assert.equal(started.body.payment.prefill.email, "Customer@Example.Test");
   const { orderNumber } = started.body.order;
-  assert.equal((await Order.findOne({ orderNumber })).address.email, "customer@example.test");
-
-  await client.post("/api/products/value-l/reviews").send({
-    rating: 5, body: "Comfortable for everyday use.", orderNumber
-  }).expect(403);
+  const { accessToken } = started.body;
+  const orderDoc = await Order.findOne({ orderNumber });
+  assert.equal(orderDoc.address.email, "customer@example.test");
 
   gatewayPayment = {
     order_id: gatewayOrder.id,
@@ -89,12 +74,14 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
   };
   const paymentId = "pay_test_carensafe";
   const signature = razorpayOrderSignature(gatewayOrder.id, paymentId, process.env.RAZORPAY_KEY_SECRET);
-  await client.post("/api/payments/verify").send({
-    orderNumber,
-    razorpay_order_id: gatewayOrder.id,
-    razorpay_payment_id: paymentId,
-    razorpay_signature: signature
-  }).expect(200);
+  await client.post("/api/payments/verify")
+    .set("X-Order-Access-Token", accessToken)
+    .send({
+      orderNumber,
+      razorpay_order_id: gatewayOrder.id,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: signature
+    }).expect(200);
 
   const admin = request.agent(app);
   const headers = { "X-Admin-Key": process.env.ADMIN_API_KEY };
@@ -106,9 +93,23 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
     status: "delivered"
   }).expect(200);
 
-  await client.post("/api/products/value-l/reviews").send({
-    rating: 5, title: "Comfortable", body: "Comfortable for everyday use.", orderNumber
-  }).expect(201);
+  const productDoc = await Product.findOne({ catalogId: "value-l" });
+  const reviewer = await User.create({
+    fullName: "Test Customer",
+    email: "customer@example.test",
+    phone: "1234567890",
+    passwordHash: "hashed-test-password"
+  });
+  await Review.create({
+    product: productDoc._id,
+    productId: "value-l",
+    user: reviewer._id,
+    order: orderDoc._id,
+    rating: 5,
+    title: "Comfortable",
+    body: "Comfortable for everyday use."
+  });
+
   const pending = await admin.get("/api/admin/reviews").set(headers).expect(200);
   assert.equal(pending.body.reviews.length, 1);
   await admin.patch(`/api/admin/reviews/${pending.body.reviews[0].id}`).set(headers)
@@ -120,12 +121,11 @@ test("authenticated checkout, verified payment, fulfillment, and verified-review
   const updatedProducts = await client.get("/api/products").expect(200);
   assert.equal(updatedProducts.body.products.find(item => item.id === "value-l").averageRating, 5);
 
-  const orderResponse = await client.get(`/api/orders/${orderNumber}`).expect(200);
+  const orderResponse = await client.get(`/api/orders/${orderNumber}`)
+    .set("X-Order-Access-Token", accessToken).expect(200);
   assert.equal(orderResponse.body.order.fulfillmentStatus, "delivered");
   assert.equal(orderResponse.body.order.trackingNumber, "TRACK-123");
   assert.equal("razorpayPaymentId" in orderResponse.body.order, false);
-  await client.post("/api/auth/logout").expect(204);
-  await client.get("/api/orders").expect(401);
 });
 
 test("guest checkout works without an account and protects order tracking with its access token", async () => {
@@ -232,14 +232,15 @@ test("one Vercel function routes nested API endpoints to Express", async () => {
     }
   ]);
 
-  const login = await request(vercelApi).post("/api/index?path=auth%2Flogin").send({}).expect(401);
-  assert.match(login.headers["content-type"], /application\/json/);
-  assert.equal(login.body.error, "Email or password is incorrect.");
+  const products = await request(vercelApi).get("/api/index?path=products").expect(200);
+  assert.match(products.headers["content-type"], /application\/json/);
+  assert.equal(products.body.products.length, 7);
 
-  const session = await request(vercelApi).get("/api/index?path=auth%2Fme").expect(401);
-  assert.match(session.headers["content-type"], /application\/json/);
-  assert.equal(session.body.error, "Sign in to continue.");
+  const verify = await request(vercelApi).post("/api/index?path=payments%2Fverify").send({}).expect(400);
+  assert.match(verify.headers["content-type"], /application\/json/);
+  assert.equal(verify.body.error, "Missing payment verification details.");
 
-  const signup = await request(vercelApi).post("/api/index?path=auth%2Fsignup").send({}).expect(400);
-  assert.match(signup.headers["content-type"], /application\/json/);
+  const missingOrder = await request(vercelApi).get("/api/index?path=orders%2FCNS-MISSING").expect(404);
+  assert.match(missingOrder.headers["content-type"], /application\/json/);
+  assert.equal(missingOrder.body.error, "Order not found.");
 });

@@ -2,33 +2,27 @@ import "dotenv/config";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import bcrypt from "bcryptjs";
-import cookieParser from "cookie-parser";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
-import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import Razorpay from "razorpay";
 import { makeOrderNumber, publicOrder, razorpayOrderSignature, safeHexEqual, validFamilyDistribution, validateAddress, webhookSignature } from "./server/domain.js";
-import { Order, Product, Review, User, seedProducts } from "./server/models.js";
+import { Order, Product, Review, seedProducts } from "./server/models.js";
 
 const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProduction = process.env.NODE_ENV === "production";
-const sessionCookie = "cns_session";
-const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: "draft-8", legacyHeaders: false });
 const paymentLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false });
 let databaseConnection;
 
 function requireConfiguration() {
-  const missing = ["MONGO_URI", "JWT_SECRET"].filter(key => !process.env[key]);
+  const missing = ["MONGO_URI"].filter(key => !process.env[key]);
   if (isProduction) {
     missing.push(...["APP_ORIGIN", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "ADMIN_API_KEY"]
       .filter(key => !process.env[key]));
   }
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
-  if (process.env.JWT_SECRET.length < 32) throw new Error("JWT_SECRET must be at least 32 characters.");
 }
 
 app.disable("x-powered-by");
@@ -66,7 +60,6 @@ app.use((req, res, next) => {
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
-app.use(cookieParser());
 
 app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "256kb" }), async (req, res, next) => {
   try {
@@ -103,49 +96,7 @@ app.post("/api/payments/webhook", express.raw({ type: "application/json", limit:
 
 app.use(express.json({ limit: "64kb" }));
 
-function signInCookie(res, userId) {
-  const token = jwt.sign({ sub: userId }, process.env.JWT_SECRET, { expiresIn: "7d", issuer: "carensafe" });
-  res.cookie(sessionCookie, token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "strict",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    path: "/"
-  });
-}
-
-async function requireUser(req, res, next) {
-  try {
-    const token = req.cookies[sessionCookie];
-    if (!token) return res.status(401).json({ error: "Sign in to continue." });
-    const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: "carensafe" });
-    const user = await User.findById(payload.sub);
-    if (!user) return res.status(401).json({ error: "Your session has expired. Sign in again." });
-    req.user = user;
-    next();
-  } catch (error) {
-    if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) {
-      return res.status(401).json({ error: "Your session has expired. Sign in again." });
-    }
-    next(error);
-  }
-}
-
-async function optionalUser(req, res, next) {
-  const token = req.cookies[sessionCookie];
-  if (!token) return next();
-  try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET, { issuer: "carensafe" });
-    req.user = await User.findById(payload.sub) || undefined;
-    next();
-  } catch (error) {
-    if (error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError) return next();
-    next(error);
-  }
-}
-
 function hasOrderAccess(req, order) {
-  if (req.user && order.user && String(order.user) === String(req.user._id)) return true;
   const token = req.get("x-order-access-token");
   if (!token || !order.accessTokenHash) return false;
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
@@ -176,68 +127,6 @@ export function setPaymentGatewayFactory(factory) {
 
 app.get("/api/health", (req, res) => res.json({ ok: true, database: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
-app.post("/api/auth/signup", authLimit, async (req, res, next) => {
-  try {
-    const { fullName, email, phone, password } = req.body || {};
-    if (typeof fullName !== "string" || fullName.trim().length < 2 || fullName.length > 120 ||
-        typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        typeof password !== "string" || password.length < 12 || password.length > 128 ||
-        typeof phone !== "string" || phone.trim().length < 7 || phone.length > 24) {
-      return res.status(400).json({ error: "Provide a name, valid email, phone number, and password of at least 12 characters." });
-    }
-    const normalizedEmail = email.trim().toLowerCase();
-    if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ error: "An account with that email already exists." });
-    const user = await User.create({
-      fullName: fullName.trim(),
-      email: normalizedEmail,
-      phone: phone.trim(),
-      passwordHash: await bcrypt.hash(password, 12)
-    });
-    signInCookie(res, user.id);
-    res.status(201).json({ user: { id: user.id, fullName: user.fullName, email: user.email, phone: user.phone } });
-  } catch (error) {
-    if (error.code === 11000) return res.status(409).json({ error: "An account with that email already exists." });
-    next(error);
-  }
-});
-
-app.post("/api/auth/login", authLimit, async (req, res, next) => {
-  try {
-    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    const password = typeof req.body?.password === "string" ? req.body.password : "";
-    const user = await User.findOne({ email }).select("+passwordHash");
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      return res.status(401).json({ error: "Email or password is incorrect." });
-    }
-    signInCookie(res, user.id);
-    res.json({ user: { id: user.id, fullName: user.fullName, email: user.email, phone: user.phone } });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.post("/api/auth/logout", (req, res) => {
-  res.clearCookie(sessionCookie, { httpOnly: true, secure: isProduction, sameSite: "strict", path: "/" });
-  res.sendStatus(204);
-});
-
-app.get("/api/auth/me", requireUser, (req, res) => {
-  const { id, fullName, email, phone, addresses } = req.user;
-  res.json({ user: { id, fullName, email, phone, addresses } });
-});
-
-app.get("/api/account/addresses", requireUser, (req, res) => res.json({ addresses: req.user.addresses }));
-app.post("/api/account/addresses", requireUser, async (req, res, next) => {
-  try {
-    if (!validateAddress(req.body)) return res.status(400).json({ error: "Complete the required delivery address fields." });
-    req.user.addresses.push(req.body);
-    await req.user.save();
-    res.status(201).json({ addresses: req.user.addresses });
-  } catch (error) {
-    next(error);
-  }
-});
-
 app.get("/api/products", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true }).sort({ type: 1, price: 1 }).lean();
@@ -267,39 +156,7 @@ app.get("/api/products/:productId/reviews", async (req, res, next) => {
   }
 });
 
-app.post("/api/products/:productId/reviews", requireUser, async (req, res, next) => {
-  try {
-    const { rating, title = "", body, orderNumber } = req.body || {};
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5 ||
-        typeof body !== "string" || body.trim().length < 5 || body.length > 2000 ||
-        typeof orderNumber !== "string") {
-      return res.status(400).json({ error: "Provide a 1–5 star rating, review text, and delivered order number." });
-    }
-    const [product, order] = await Promise.all([
-      Product.findOne({ catalogId: req.params.productId, active: true }),
-      Order.findOne({ orderNumber, user: req.user._id, paymentStatus: "paid", fulfillmentStatus: "delivered" })
-    ]);
-    if (!product) return res.status(404).json({ error: "Product not found." });
-    if (!order || !order.items.some(item => item.productId === product.catalogId)) {
-      return res.status(403).json({ error: "A delivered, paid order containing this product is required to review it." });
-    }
-    const review = await Review.create({
-      product: product._id, productId: product.catalogId, user: req.user._id, order: order._id,
-      rating, title: typeof title === "string" ? title.trim() : "", body: body.trim()
-    });
-    res.status(201).json({ review: { id: review.id, rating: review.rating, status: review.status } });
-  } catch (error) {
-    if (error.code === 11000) return res.status(409).json({ error: "You have already reviewed this product for that order." });
-    next(error);
-  }
-});
-
-app.post("/api/cart/family/validate", (req, res) => {
-  const valid = validFamilyDistribution(req.body?.distribution);
-  res.status(valid ? 200 : 400).json({ valid, message: valid ? "Valid distribution" : "Invalid Custom Value Pack distribution" });
-});
-
-app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, next) => {
+app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
   try {
     const { items, address } = req.body || {};
     if (!validateAddress(address) || !Array.isArray(items) || items.length < 1 || items.length > 30) {
@@ -337,7 +194,7 @@ app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, ne
     const orderNumber = makeOrderNumber();
     const accessToken = crypto.randomBytes(32).toString("hex");
     const order = await Order.create({
-      orderNumber, user: req.user?._id, accessTokenHash: crypto.createHash("sha256").update(accessToken).digest("hex"),
+      orderNumber, accessTokenHash: crypto.createHash("sha256").update(accessToken).digest("hex"),
       items: orderItems, address,
       subtotal, shipping, total, fulfillmentStatus: "payment_pending"
     });
@@ -347,7 +204,7 @@ app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, ne
         amount: total * 100,
         currency: "INR",
         receipt: orderNumber,
-        notes: { orderNumber, ...(req.user ? { customerId: req.user.id } : {}) }
+        notes: { orderNumber }
       });
       order.razorpayOrderId = gatewayOrder.id;
       await order.save();
@@ -379,7 +236,7 @@ app.post("/api/payments/orders", optionalUser, paymentLimit, async (req, res, ne
   }
 });
 
-app.post("/api/payments/verify", optionalUser, paymentLimit, async (req, res, next) => {
+app.post("/api/payments/verify", paymentLimit, async (req, res, next) => {
   try {
     const { orderNumber, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
     if (![orderNumber, razorpay_order_id, razorpay_payment_id, razorpay_signature].every(value => typeof value === "string")) {
@@ -417,16 +274,7 @@ app.post("/api/payments/verify", optionalUser, paymentLimit, async (req, res, ne
   }
 });
 
-app.get("/api/orders", requireUser, async (req, res, next) => {
-  try {
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100).lean();
-    res.json({ orders: orders.map(publicOrder) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/orders/:orderNumber", optionalUser, async (req, res, next) => {
+app.get("/api/orders/:orderNumber", async (req, res, next) => {
   try {
     const order = await Order.findOne({ orderNumber: req.params.orderNumber }).select("+accessTokenHash");
     if (!order || !hasOrderAccess(req, order)) return res.status(404).json({ error: "Order not found." });

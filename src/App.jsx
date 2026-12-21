@@ -1,20 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { PRODUCTS } from "./catalog.js";
-import { api, jsonBody } from "./api.js";
-import { AdminPage, CheckoutPage, ProductListingPage, ReviewsOverviewPage } from "./pages.jsx";
+import { api } from "./api.js";
+import { AdminPage, CheckoutPage, ReviewsOverviewPage } from "./pages.jsx";
 
 const INFO_PAGE_NAMES = ["about", "why", "faqs", "contact"];
 
 function getPageFromPath(pathname) {
   if (pathname === "/") return "home";
-  if (pathname === "/value-packs") return "value-packs";
-  if (pathname === "/single-packs") return "single-packs";
-  if (pathname === "/family-pack") return "family-pack";
   if (pathname === "/reviews") return "reviews";
   if (pathname === "/cart") return "cart";
   if (pathname === "/checkout") return "checkout";
-  if (pathname === "/orders") return "orders";
   if (pathname === "/admin") return "admin";
   if (pathname === "/about" || pathname === "/why" || pathname === "/faqs" || pathname === "/contact") return pathname.slice(1);
   if (pathname === "/privacy-policy") return "privacy-policy";
@@ -39,13 +35,6 @@ const FAMILY_PRESETS = [
   { name: "Heavy Flow", summary: "10 L · 10 XL · 20 XXL", distribution: { L: 10, XL: 10, XXL: 20 } }
 ];
 
-function isValidFamilyDistribution(distribution) {
-  const values = ["L", "XL", "XXL"].map(size => distribution[size]);
-  return values.reduce((sum, value) => sum + value, 0) === 40 &&
-    values.filter(value => value >= 10).length >= 2 &&
-    values.every(value => value === 0 || (value >= 10 && value % 10 === 0));
-}
-
 const Icon = ({ name, size = 20 }) => {
   const paths = {
     user: <><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3-7 8-7s8 3 8 7"/></>,
@@ -63,20 +52,8 @@ function readStored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
 
-function ProductVisual({ type = "SINGLE PACK", product, compact = false }) {
-  if (product?.image) {
-    return <img className={`product-image ${compact ? "compact" : ""}`} src={product.image} alt={productDisplayName(product)} />;
-  }
-  return (
-    <div className={`product-visual ${type === "FAMILY PACK" ? "family" : ""}`} aria-label="CareNSafe product packaging visual">
-      <div className="pack-leaf">CARE<br/>N SAFE</div>
-      <div className="pack-copy">
-        <span>PREMIUM</span>
-        <strong>SANITARY PADS</strong>
-        <small>{type}</small>
-      </div>
-    </div>
-  );
+function ProductVisual({ product }) {
+  return <img className="product-image" src={product.image} alt={productDisplayName(product)} />;
 }
 
 function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
@@ -133,7 +110,7 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
   return (
     <article className="product-card">
       <button className="card-media" onClick={() => onDetails(product)} aria-label={`View ${product.size} product details`}>
-        <ProductVisual type={product.type} product={product} />
+        <ProductVisual product={product} />
       </button>
       <div className="card-body">
         {product.type === "VALUE PACK" && <span className="tag">BEST VALUE · 40 PADS</span>}
@@ -146,7 +123,7 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
         <div className="card-bottom">
           <div className="price-row">
             <strong>₹{product.price}</strong>
-            {savings > 0 && <span className="saving-amount">Saved ₹{savings}</span>}
+            {savings > 0 && <span className="saving-amount">Save ₹{savings}</span>}
           </div>
           <div className="card-actions">
             <button className="btn outline" onClick={() => onAdd(product)}>Add to Cart</button>
@@ -160,7 +137,6 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
 
 function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd, onBuy }) {
   if (!product) return null;
-  const valid = isValidFamilyDistribution(familyDist);
   return (
     <section className="custom-value-pack" id="custom-value-pack">
       <div className="custom-value-pack-copy">
@@ -179,8 +155,8 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd,
         <img src={product.image} alt="Custom Value Pack of sanitary pads" />
         <strong>₹{product.price}</strong>
         <div className="family-promo-actions">
-          <button className="btn outline" disabled={!valid} onClick={() => onAdd(product)}>Add to Cart</button>
-          <button className="btn primary" disabled={!valid} onClick={() => onBuy(product)}>Buy Now</button>
+          <button className="btn outline" onClick={() => onAdd(product)}>Add to Cart</button>
+          <button className="btn primary" onClick={() => onBuy(product)}>Buy Now</button>
         </div>
       </div>
     </section>
@@ -347,8 +323,6 @@ function Storefront() {
   const [adminLoggedIn, setAdminLoggedIn] = useState(false);
   const [cart, setCart] = useState(() => readStored("cns-cart", []));
   const [editingCartKey, setEditingCartKey] = useState(null);
-  const [user, setUser] = useState(null);
-  const [modal, setModal] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [familyDist, setFamilyDist] = useState({ L: 20, XL: 10, XXL: 10 });
   const [packSize, setPackSize] = useState(10);
@@ -362,9 +336,8 @@ function Storefront() {
 
   const setPageWithRoute = (nextPage, identifier) => {
     const paths = {
-      home: "/", shop: "/#choose-size", "value-packs": "/value-packs", "single-packs": "/single-packs",
-      "family-pack": "/family-pack", cart: "/cart", checkout: "/checkout",
-      orders: "/orders", admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
+      home: "/", shop: "/#choose-size", cart: "/cart", checkout: "/checkout",
+      admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
       contact: "/contact", "privacy-policy": "/privacy-policy", "terms-and-conditions": "/terms-and-conditions"
     };
     const path = nextPage === "detail" || nextPage === "product-reviews"
@@ -373,7 +346,6 @@ function Storefront() {
         ? `/orders/${encodeURIComponent(identifier)}`
         : paths[nextPage] || "/";
     navigate(path);
-    setModal(null);
   };
 
   useEffect(() => {
@@ -384,14 +356,8 @@ function Storefront() {
         setApiError("");
       })
       .catch(error => setApiError(`Product catalogue could not be refreshed: ${error.message}`));
-    api("/api/auth/me")
-      .then(({ user: currentUser }) => setUser(currentUser))
-      .catch(error => {
-        if (!error.message.startsWith("Sign in") && !error.message.startsWith("Your session has expired")) setApiError(error.message);
-      });
   }, []);
   useEffect(() => localStorage.setItem("cns-cart", JSON.stringify(cart)), [cart]);
-  useEffect(() => localStorage.removeItem("cns-user"), []);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
@@ -407,10 +373,6 @@ function Storefront() {
   }, [productId, products]);
 
   const addToCart = (product, { navigateToCart = true } = {}) => {
-    if (product.type === "FAMILY PACK" && !isValidFamilyDistribution(familyDist)) {
-      setModal({ type: "family-error" });
-      return;
-    }
     setCart(prev => {
       if (editingCartKey) {
         const editingItem = prev.find(item => item.key === editingCartKey);
@@ -434,30 +396,24 @@ function Storefront() {
     });
     setEditingCartKey(null);
     if (navigateToCart) setPageWithRoute("cart");
-    setModal(null);
   };
 
   const navigateToCheckout = () => navigate("/checkout");
 
   const buyNow = product => {
-    if (product.type === "FAMILY PACK" && !isValidFamilyDistribution(familyDist)) {
-      setModal({ type: "family-error" });
-      return;
-    }
     addToCart(product, { navigateToCart: false });
     navigateToCheckout();
   };
 
   const returnHome = () => { setEditingCartKey(null); setPageWithRoute("home"); };
   const openDetails = product => { setEditingCartKey(null); setSelectedProduct(product); setPageWithRoute("detail", product.id); };
-  const navigateToInfoPage = nextPage => { setEditingCartKey(null); setModal(null); setPageWithRoute(nextPage); };
+  const navigateToInfoPage = nextPage => { setEditingCartKey(null); setPageWithRoute(nextPage); };
 
   const homeProducts = useMemo(() => products.filter(product =>
     product.type === (packSize === 10 ? "SINGLE PACK" : "VALUE PACK")
   ), [products, packSize]);
   const navigateToShop = () => {
     setEditingCartKey(null);
-    setModal(null);
     if (location.pathname === "/") {
       if (location.hash !== "#choose-size") navigate("/#choose-size");
       document.getElementById("choose-size")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -469,13 +425,12 @@ function Storefront() {
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const displayedProduct = productId
     ? products.find(product => product.id === productId) || (selectedProduct?.id === productId ? selectedProduct : null)
-    : products.find(product => product.id === "family");
+    : null;
   const onPaid = (order, accessToken) => {
     setCart([]);
     navigate(`/orders/${encodeURIComponent(order.orderNumber)}`, { replace: true, state: { accessToken } });
   };
 
-  const closeModal = () => setModal(null);
   const goBack = () => {
     if (window.history.state?.idx > 0) navigate(-1);
     else returnHome();
@@ -487,7 +442,7 @@ function Storefront() {
 
   return (
     <>
-      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} adminLoggedIn={page === "admin" && adminLoggedIn} hideAnnouncement={page === "admin" && adminLoggedIn} onAdminLogout={logoutAdmin} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={nextPage => nextPage === "shop" ? navigateToShop() : navigateToInfoPage(nextPage)} />
+      <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} adminLoggedIn={page === "admin" && adminLoggedIn} hideAnnouncement={page === "admin" && adminLoggedIn} onAdminLogout={logoutAdmin} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={navigateToInfoPage} />
 
       <main className={`site-main page-${page}`}>
         {page !== "home" && page !== "admin" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
@@ -521,19 +476,15 @@ function Storefront() {
         <CustomValuePack product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />
         <HomeReviews products={products} onViewAll={() => setPageWithRoute("reviews")} />
 
-        </> : page === "value-packs" ? <ProductListingPage title="Value Packs" description="40-pad packs for everyday value." products={products.filter(product => product.type === "VALUE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
-          : page === "single-packs" ? <ProductListingPage title="Single Packs" description="Choose the size and flow option that suits you." products={products.filter(product => product.type === "SINGLE PACK")} renderProduct={product => <ProductCard key={product.id} product={product} onDetails={openDetails} onAdd={addToCart} onBuy={buyNow} />} />
-          : page === "family-pack" ? <ProductDetailPage product={products.find(product => product.id === "family")} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={navigateToShop} onReviews={() => setPageWithRoute("product-reviews", "family")} editing={editingCartKey !== null} />
-          : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
-          : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} user={user} /> : <section className="store-page"><h1>Product not found</h1></section>
+        </> : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
+          : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={navigateToShop} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
           : page === "checkout" ? <CheckoutPage cart={cart} onPaid={onPaid} />
-          : page === "orders" ? <section className="store-page"><h1>Order tracking</h1><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
           : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} />
           : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
-          : INFO_PAGE_NAMES.includes(page) || page === "contact" ? <InfoPage page={page} onHome={navigateToShop} />
+          : INFO_PAGE_NAMES.includes(page) ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}
       </main>
 
@@ -543,22 +494,12 @@ function Storefront() {
         <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
         <div className="footer-legal"><span>© {new Date().getFullYear()} CareNSafe. All rights reserved.</span></div>
       </footer>}
-
-      {modal && (
-        <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&closeModal()}>
-          <div className={`modal ${modal.type==="cart"?"cart-modal":""}`} role="dialog" aria-modal="true">
-            <button className="modal-close" onClick={closeModal} aria-label="Close"><Icon name="close"/></button>
-            {modal.type==="family-error" && <div className="success-modal"><h2>Complete your 40-pad mix</h2><p>Choose at least two sizes and adjust the quantities until the total is exactly 40 pads.</p><button className="btn primary" onClick={closeModal}>Edit Mix</button></div>}
-          </div>
-        </div>
-      )}
     </>
   );
 }
 
 function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, onHome, onReviews, editing }) {
   const [selectedGalleryImage, setSelectedGalleryImage] = useState({ productId: null, index: 0 });
-  if (!product) return <div className="store-page"><p>Loading product…</p></div>;
   const isFamilyPack = product.type === "FAMILY PACK";
   const reviewCount = product.reviewCount || 0;
   const detailSummary = isFamilyPack
@@ -608,8 +549,8 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
           <strong className="detail-price">₹{product.price}.00 INR</strong>
           {isFamilyPack && <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} />}
           <div className="detail-page-actions">
-            <button className="btn primary" disabled={isFamilyPack && !isValidFamilyDistribution(familyDist)} onClick={()=>onAdd(product)}>{editing ? "Update Cart Item" : "Add to Cart"}</button>
-            {!editing && <button className="btn primary" disabled={isFamilyPack && !isValidFamilyDistribution(familyDist)} onClick={()=>onBuy(product)}>Buy Now</button>}
+            <button className="btn primary" onClick={()=>onAdd(product)}>{editing ? "Update Cart Item" : "Add to Cart"}</button>
+            {!editing && <button className="btn primary" onClick={()=>onBuy(product)}>Buy Now</button>}
           </div>
         </div>
       </section>
@@ -622,75 +563,26 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
   );
 }
 
-function ProductReviewsPage({ product, user }) {
+function ProductReviewsPage({ product }) {
   const [reviews, setReviews] = useState([]);
-  const [eligibleOrders, setEligibleOrders] = useState([]);
-  const [rating, setRating] = useState(5);
-  const [orderNumber, setOrderNumber] = useState("");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  const loadReviews = () => api(`/api/products/${encodeURIComponent(product.id)}/reviews`)
-    .then(({ reviews: result }) => setReviews(result))
-    .catch(reason => setError(reason.message));
   useEffect(() => {
     setError("");
-    loadReviews();
-    if (user) {
-      api("/api/orders").then(({ orders }) => setEligibleOrders(orders.filter(order =>
-        order.paymentStatus === "paid" && order.fulfillmentStatus === "delivered" &&
-        order.items.some(item => item.productId === product.id)
-      ))).catch(reason => setError(reason.message));
-    }
-  }, [product.id, user]);
-
-  const submit = async event => {
-    event.preventDefault();
-    setError("");
-    setMessage("");
-    setBusy(true);
-    try {
-      await api(`/api/products/${encodeURIComponent(product.id)}/reviews`, {
-        method: "POST",
-        body: jsonBody({ rating, title, body, orderNumber })
-      });
-      setMessage("Thanks. Your verified-purchase review was submitted for moderation.");
-      setTitle(""); setBody(""); setOrderNumber("");
-    } catch (reason) { setError(reason.message); }
-    finally { setBusy(false); }
-  };
+    api(`/api/products/${encodeURIComponent(product.id)}/reviews`)
+      .then(({ reviews: result }) => setReviews(result))
+      .catch(reason => setError(reason.message));
+  }, [product.id]);
 
   return (
     <section className="store-page reviews-page">
       <h1>Reviews for {product.name} — {product.size}</h1>
-      <p>Only reviews from paid, delivered orders are accepted. Submitted reviews appear after moderation.</p>
+      <p>Reviews are shown only for paid, delivered orders and after moderation.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
       {reviews.length ? reviews.map(review => <article className="customer-review" key={review.id}>
         <h2>{review.title || "Verified customer"} · {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</h2>
         <p>{review.body}</p><small>{review.name} · Verified purchase · {new Date(review.createdAt).toLocaleDateString()}</small>
       </article>) : <p>No approved customer reviews yet.</p>}
-      {user && <section className="review-form-section">
-        <h2>Write a review</h2>
-        {eligibleOrders.length === 0 ? <p>A paid and delivered order containing this product is required before you can review it.</p>
-            : <form className="address-form" onSubmit={submit}>
-              <label>Delivered order
-                <select value={orderNumber} onChange={event => setOrderNumber(event.target.value)} required>
-                  <option value="">Select an order</option>
-                  {eligibleOrders.map(order => <option key={order.id} value={order.orderNumber}>{order.orderNumber}</option>)}
-                </select>
-              </label>
-              <label>Rating
-                <select value={rating} onChange={event => setRating(Number(event.target.value))}>{[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value} / 5</option>)}</select>
-              </label>
-              <input value={title} onChange={event => setTitle(event.target.value)} maxLength="120" placeholder="Review title (optional)" />
-              <textarea value={body} onChange={event => setBody(event.target.value)} minLength="5" maxLength="2000" rows="5" placeholder="Your review" required />
-              <button className="btn primary" disabled={busy}>{busy ? "Submitting…" : "Submit for moderation"}</button>
-            </form>}
-      </section>}
     </section>
   );
 }

@@ -1,21 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, jsonBody } from "./api.js";
 
-export function ProductListingPage({ title, description, products, renderProduct }) {
-  return (
-    <section className="store-page listing-page">
-      <header className="info-page-header">
-        <span className="eyebrow">CARENSAFE PRODUCTS</span>
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
-      </header>
-      {products.length
-        ? <div className="product-grid">{products.map(renderProduct)}</div>
-        : <p>No products match this selection.</p>}
-    </section>
-  );
-}
-
 export function ReviewsOverviewPage({ products }) {
   const [reviews, setReviews] = useState([]);
   const [error, setError] = useState("");

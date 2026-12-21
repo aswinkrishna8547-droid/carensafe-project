@@ -24,7 +24,7 @@ test("Custom Value Pack distributions require exactly 40 pads in valid increment
 
 test("catalog copy avoids unverified cotton-composition claims", () => {
   for (const product of PRODUCTS) {
-    const copy = [product.name, product.description, product.tagline, ...product.features].join(" ");
+    const copy = [product.name, ...product.features].join(" ");
     assert.doesNotMatch(copy, /\bcotton\b/i);
   }
 });

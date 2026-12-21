@@ -20,8 +20,7 @@ const userSchema = new Schema({
   fullName: { type: String, required: true, trim: true, maxlength: 120 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
   phone: { type: String, trim: true, default: "" },
-  passwordHash: { type: String, required: true, select: false },
-  addresses: { type: [addressSchema], default: [] }
+  passwordHash: { type: String, required: true, select: false }
 }, { timestamps: true });
 
 const productSchema = new Schema({
@@ -34,8 +33,6 @@ const productSchema = new Schema({
   price: { type: Number, required: true, min: 1 },
   flow: { type: String, required: true },
   image: { type: String, required: true },
-  tagline: { type: String, default: "" },
-  description: { type: String, required: true },
   features: { type: [String], default: [] },
   active: { type: Boolean, default: true },
   averageRating: { type: Number, default: 0 },
