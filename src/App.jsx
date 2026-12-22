@@ -44,6 +44,7 @@ const Icon = ({ name, size = 20 }) => {
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
     heart: <path d="M12 21s-8-4.5-8-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.5-10 11-10 11z"/>,
+    trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 };
@@ -58,8 +59,17 @@ function ProductVisual({ product }) {
 
 function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
   const [dist, setDist] = useState(initial || { L: 20, XL: 10, XXL: 10 });
-  useEffect(() => setDist(initial || { L: 20, XL: 10, XXL: 10 }), [initial?.L, initial?.XL, initial?.XXL]);
-  const activePreset = FAMILY_PRESETS.find(preset =>
+  const [customMode, setCustomMode] = useState(false);
+  const [customEditing, setCustomEditing] = useState(false);
+  const customSelects = useRef({});
+  const sizes = [["L", "Large (L)"], ["XL", "Extra Large (XL)"], ["XXL", "XXL"]];
+  const selectedTotal = Object.values(dist).reduce((total, count) => total + (Number(count) || 0), 0);
+  useEffect(() => {
+    const next = initial || { L: 20, XL: 10, XXL: 10 };
+    setDist(next);
+    setCustomMode(!FAMILY_PRESETS.some(preset => ["L", "XL", "XXL"].every(size => preset.distribution[size] === next[size])));
+  }, [initial?.L, initial?.XL, initial?.XXL]);
+  const activePreset = customMode ? null : FAMILY_PRESETS.find(preset =>
     ["L", "XL", "XXL"].every(size => preset.distribution[size] === dist[size])
   )?.name;
   const update = next => {
@@ -67,29 +77,55 @@ function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
     onChange?.(next);
   };
 
-  useEffect(() => {
-    if (!activePreset) {
-      const recommended = { ...FAMILY_PRESETS[0].distribution };
-      setDist(recommended);
-      onChange?.(recommended);
-    }
-  }, [activePreset, onChange]);
+  const updateSize = (size, value) => {
+    const next = { ...dist, [size]: Math.max(0, Math.min(40, Number(value) || 0)) };
+    update(next);
+    const nextTotal = Object.values(next).reduce((total, count) => total + (Number(count) || 0), 0);
+    if (nextTotal < 40) {
+      const nextSize = sizes.find(([candidate]) => candidate !== size && (Number(next[candidate]) || 0) < 40);
+      if (nextSize) requestAnimationFrame(() => customSelects.current[nextSize[0]]?.focus());
+    } else setCustomEditing(false);
+  };
 
   return (
     <div className="customizer">
       {showInstructions && <>
         <h4>Choose your 40-pad mix</h4>
-        <p>Select a preset to choose your 40-pad mix.</p>
+        <p>Select a preset or choose the sizes yourself. Your pack contains 40 pads.</p>
       </>}
-      <div className="family-presets" aria-label="Preset size mixes">
+      <div className="family-presets" aria-label="Choose a size mix">
         {FAMILY_PRESETS.map(preset => <button
           className={activePreset === preset.name ? "active" : ""}
           type="button"
           key={preset.name}
           aria-pressed={activePreset === preset.name}
-          onClick={() => update({ ...preset.distribution })}
+          onClick={() => { setCustomMode(false); setCustomEditing(false); update({ ...preset.distribution }); }}
         ><span>{preset.name}</span><small>{preset.summary}</small></button>)}
+        <button
+          className={!activePreset ? "active" : ""}
+          type="button"
+          aria-pressed={!activePreset}
+          onClick={() => {
+            const emptyMix = !customMode ? { L: 0, XL: 0, XXL: 0 } : { ...dist };
+            setCustomMode(true);
+            setCustomEditing(true);
+            update(emptyMix);
+          }}
+        ><span>Custom Mix</span><small>{customMode ? `${Number(dist.L) || 0} L · ${Number(dist.XL) || 0} XL · ${Number(dist.XXL) || 0} XXL` : "Choose your own sizes"}</small></button>
       </div>
+      {!activePreset && (selectedTotal === 40 && !customEditing
+        ? <p className="family-custom-complete" role="status">Your 40-pad custom mix is ready. Choose Custom Mix above to edit it.</p>
+        : <div className="family-custom-quantities" aria-label="Choose pad quantities">
+        {[["L", "Large (L)"], ["XL", "Extra Large (XL)"], ["XXL", "XXL"]].map(([size, label]) => <label key={size}>
+          <span>{label}</span>
+          <select ref={element => { customSelects.current[size] = element; }} value={dist[size]} aria-label={`${label} pads`} onChange={event => updateSize(size, event.target.value)}>
+            {[0, 10, 20, 30, 40].filter(quantity => quantity <= 40 - sizes.reduce((total, [otherSize]) => total + (otherSize === size ? 0 : Number(dist[otherSize]) || 0), 0)).map(quantity => <option key={quantity} value={quantity}>{quantity} pads</option>)}
+          </select>
+        </label>)}
+        <p className={selectedTotal === 40 ? "complete" : "incomplete"} role="status">
+          {selectedTotal} of 40 pads selected
+        </p>
+      </div>)}
     </div>
   );
 }
@@ -137,12 +173,18 @@ function ProductCard({ product, onDetails, onAdd, onBuy }) {
 
 function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd, onBuy }) {
   if (!product) return null;
+  const mixTotal = Object.values(familyDist).reduce((total, count) => total + (Number(count) || 0), 0);
+  const regularPrice = ["L", "XL", "XXL"].reduce((total, size) => {
+    const singlePack = PRODUCTS.find(item => item.type === "SINGLE PACK" && item.size === size);
+    return total + ((Number(familyDist[size]) || 0) / 10) * (singlePack?.price || 0);
+  }, 0);
+  const savings = mixTotal === 40 ? Math.max(0, regularPrice - product.price) : 0;
   return (
     <section className="custom-value-pack" id="custom-value-pack">
       <div className="custom-value-pack-copy">
         <span className="eyebrow">BUILD YOUR OWN MIX</span>
         <h2>Create Your Own Value Pack</h2>
-        <p>Choose a preset mix for your 40-pad pack.</p>
+        <p>Choose a preset or build a 40-pad mix around your needs.</p>
         <FamilyCustomizer initial={familyDist} onChange={setFamilyDist} showInstructions={false} />
       </div>
       <div className="custom-value-pack-aside">
@@ -153,10 +195,11 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd,
           onClick={event => { event.preventDefault(); onDetails(product); }}
         />
         <img src={product.image} alt="Custom Value Pack of sanitary pads" />
-        <strong>₹{product.price}</strong>
+        <div className="custom-value-pack-price"><strong>₹{product.price}</strong>{savings > 0 && <span className="saving-amount">Save ₹{savings}</span>}</div>
+        {mixTotal !== 40 && <small className="family-mix-warning" role="status">Select exactly 40 pads to continue.</small>}
         <div className="family-promo-actions">
-          <button className="btn outline" onClick={() => onAdd(product)}>Add to Cart</button>
-          <button className="btn primary" onClick={() => onBuy(product)}>Buy Now</button>
+          <button className="btn outline" disabled={mixTotal !== 40} onClick={() => onAdd(product)}>Add to Cart</button>
+          <button className="btn primary" disabled={mixTotal !== 40} onClick={() => onBuy(product)}>Buy Now</button>
         </div>
       </div>
     </section>
@@ -322,6 +365,8 @@ function Storefront() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [adminLoggedIn, setAdminLoggedIn] = useState(false);
   const [cart, setCart] = useState(() => readStored("cns-cart", []));
+  const [buyNowCart, setBuyNowCart] = useState(null);
+  const [cartNotice, setCartNotice] = useState("");
   const [editingCartKey, setEditingCartKey] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [familyDist, setFamilyDist] = useState({ L: 20, XL: 10, XXL: 10 });
@@ -372,7 +417,7 @@ function Storefront() {
     if (routeProduct) setSelectedProduct(routeProduct);
   }, [productId, products]);
 
-  const addToCart = (product, { navigateToCart = true } = {}) => {
+  const addToCart = (product, { navigateToCart = false, showNotice = true } = {}) => {
     setCart(prev => {
       if (editingCartKey) {
         const editingItem = prev.find(item => item.key === editingCartKey);
@@ -395,14 +440,23 @@ function Storefront() {
       return [...prev, { key, product, quantity: 1, distribution: product.type === "FAMILY PACK" ? { ...familyDist } : null }];
     });
     setEditingCartKey(null);
+    if (showNotice && !navigateToCart) {
+      setCartNotice(`${productDisplayName(product)} added to cart.`);
+      window.setTimeout(() => setCartNotice(""), 3000);
+    }
     if (navigateToCart) setPageWithRoute("cart");
   };
 
-  const navigateToCheckout = () => navigate("/checkout");
+  const navigateToCheckout = () => {
+    setBuyNowCart(null);
+    navigate("/checkout");
+  };
 
   const buyNow = product => {
-    addToCart(product, { navigateToCart: false });
-    navigateToCheckout();
+    const distribution = product.type === "FAMILY PACK" ? { ...familyDist } : null;
+    const key = distribution ? JSON.stringify(distribution) : product.id;
+    setBuyNowCart([{ key, product, quantity: 1, distribution }]);
+    navigate("/checkout");
   };
 
   const returnHome = () => { setEditingCartKey(null); setPageWithRoute("home"); };
@@ -427,7 +481,8 @@ function Storefront() {
     ? products.find(product => product.id === productId) || (selectedProduct?.id === productId ? selectedProduct : null)
     : null;
   const onPaid = (order, accessToken) => {
-    setCart([]);
+    if (buyNowCart === null) setCart([]);
+    setBuyNowCart(null);
     navigate(`/orders/${encodeURIComponent(order.orderNumber)}`, { replace: true, state: { accessToken } });
   };
 
@@ -443,9 +498,10 @@ function Storefront() {
   return (
     <>
       <Navbar cartCount={cart.reduce((n,i)=>n+i.quantity,0)} menuOpen={menuOpen} setMenuOpen={setMenuOpen} adminLoggedIn={page === "admin" && adminLoggedIn} hideAnnouncement={page === "admin" && adminLoggedIn} onAdminLogout={logoutAdmin} onCart={() => {setEditingCartKey(null);setPageWithRoute("cart");}} onNavigate={navigateToInfoPage} />
+      {cartNotice && <div className="cart-notice" role="status" aria-live="polite">{cartNotice}</div>}
 
       <main className={`site-main page-${page}`}>
-        {page !== "home" && page !== "admin" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
+        {page !== "home" && page !== "admin" && page !== "checkout" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
         {apiError && <p className="api-error" role="alert">{apiError}</p>}
         {page === "home" ? <>
         <section className="hero" id="home">
@@ -478,8 +534,8 @@ function Storefront() {
 
         </> : page === "detail" ? displayedProduct ? <ProductDetailPage product={displayedProduct} familyDist={familyDist} setFamilyDist={setFamilyDist} onAdd={addToCart} onBuy={buyNow} onHome={returnHome} onReviews={() => setPageWithRoute("product-reviews", displayedProduct.id)} editing={editingCartKey !== null} /> : <section className="store-page"><h1>Product not found</h1></section>
           : page === "product-reviews" ? displayedProduct ? <ProductReviewsPage product={displayedProduct} /> : <section className="store-page"><h1>Product not found</h1></section>
-          : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={navigateToShop} onEdit={item=>{setEditingCartKey(item.key);if(item.distribution)setFamilyDist(item.distribution);setSelectedProduct(item.product);setPageWithRoute("detail", item.product.id);}} onCheckout={navigateToCheckout} />
-          : page === "checkout" ? <CheckoutPage cart={cart} onPaid={onPaid} />
+          : page === "cart" ? <CartPage cart={cart} setCart={setCart} subtotal={subtotal} onHome={navigateToShop} onCheckout={navigateToCheckout} />
+          : page === "checkout" ? <CheckoutPage cart={buyNowCart ?? cart} onPaid={onPaid} />
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
           : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} />
@@ -610,7 +666,7 @@ function OrderTrackingPage({ orderNumber, accessToken }) {
   </section>;
 }
 
-function CartPage({ cart, setCart, subtotal, onHome, onEdit, onCheckout }) {
+function CartPage({ cart, setCart, subtotal, onHome, onCheckout }) {
   const shipping = subtotal > 390 ? 0 : 25;
   return (
     <div className="store-page cart-page">
@@ -620,11 +676,17 @@ function CartPage({ cart, setCart, subtotal, onHome, onEdit, onCheckout }) {
           <div className="cart-page-items">{cart.map(item=><article className="cart-page-item" key={item.key}>
             <img src={item.product.image} alt={productDisplayName(item.product)} />
             <div className="cart-item-copy"><h2>{productDisplayName(item.product)}</h2><strong>₹{item.product.price}.00</strong>{item.distribution&&<p className="cart-distribution">L: {item.distribution.L} | XL: {item.distribution.XL} | XXL: {item.distribution.XXL}</p>}</div>
-            <div className="cart-item-controls"><div className="stepper"><button aria-label="Decrease quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:Math.max(1,x.quantity-1)}:x))}>−</button><strong>{item.quantity}</strong><button aria-label="Increase quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity+1}:x))}>+</button></div><b>₹{item.product.price*item.quantity}.00</b><div className="cart-item-actions"><button className="edit-item" onClick={()=>onEdit(item)}>Edit</button><button className="remove-item" onClick={()=>setCart(prev=>prev.filter(x=>x.key!==item.key))} aria-label="Remove item">Remove</button></div></div>
+            <div className="cart-item-controls"><div className="stepper"><button aria-label={item.quantity === 1 ? "Remove item" : "Decrease quantity"} onClick={()=>item.quantity === 1 ? setCart(prev=>prev.filter(x=>x.key!==item.key)) : setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity-1}:x))}>{item.quantity === 1 ? <Icon name="trash" size={15}/> : "−"}</button><strong>{item.quantity}</strong><button aria-label="Increase quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity+1}:x))}>+</button></div><b>₹{item.product.price*item.quantity}.00</b></div>
           </article>)}</div>
-          <aside className="order-summary"><h2>Order Summary</h2><div><span>Subtotal</span><b>₹{subtotal.toLocaleString("en-IN")}.00</b></div><div><span>Shipping Charges</span><b>₹{shipping.toFixed(2)}</b></div>{shipping===0&&<p className="shipping-applied">✓ Free Shipping Applied</p>}<hr/><div className="summary-grand"><b>Total</b><strong>₹{(subtotal+shipping).toLocaleString("en-IN")}.00</strong></div><button className="btn primary" onClick={onCheckout}>Proceed to Checkout →</button></aside>
+          <aside className="order-summary"><h2>Order Summary</h2><div><span>Subtotal</span><b>₹{subtotal.toLocaleString("en-IN")}.00</b></div><div><span>Shipping Charges</span>{shipping === 0 ? <b className="shipping-waived">₹25.00</b> : <b>₹{shipping.toFixed(2)}</b>}</div>{shipping===0&&<p className="shipping-applied">✓ Free Shipping Applied</p>}<hr/><div className="summary-grand"><b>Total</b><strong>₹{(subtotal+shipping).toLocaleString("en-IN")}.00</strong></div><button className="btn primary" onClick={onCheckout}>Proceed to Checkout →</button></aside>
         </div>
-        <div className="payment-strip"><span>♧ Secure Checkout with Razorpay</span><b>Razorpay</b><b>VISA</b><b>●●</b><b>UPI</b></div>
+        <div className="payment-strip" aria-label="Secure payment accepted methods">
+          <span className="payment-secure"><Icon name="shield" size={17}/> Secure payment with</span>
+          <span className="payment-method visa-mark" aria-label="Visa">VISA</span>
+          <span className="payment-method mastercard-mark" aria-label="Mastercard"><i/><i/></span>
+          <span className="payment-method rupay-mark" aria-label="RuPay">RuPay</span>
+          <span className="payment-method upi-mark" aria-label="UPI">UPI</span>
+        </div>
       </>}
     </div>
   );

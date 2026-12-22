@@ -42,6 +42,7 @@ export function CheckoutPage({ cart, onPaid }) {
   const [error, setError] = useState("");
   const [pinLookupMessage, setPinLookupMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("address");
   const change = event => setAddress(current => ({ ...current, [event.target.name]: event.target.value }));
   const lookupPin = async () => {
     const pin = address.pin.trim();
@@ -67,8 +68,7 @@ export function CheckoutPage({ cart, onPaid }) {
     }
   };
 
-  const submit = async event => {
-    event.preventDefault();
+  const submit = async () => {
     setError("");
     setBusy(true);
     try {
@@ -122,10 +122,13 @@ export function CheckoutPage({ cart, onPaid }) {
 
   return (
     <div className="store-page checkout-page">
-      <h1>Secure checkout</h1>
+      <ol className="checkout-steps" aria-label="Checkout steps">
+        <li className={step === "address" ? "current" : "complete"} aria-current={step === "address" ? "step" : undefined}><span>1</span>Address</li>
+        <li className={step === "payment" ? "current" : ""} aria-current={step === "payment" ? "step" : undefined}><span>2</span>Payment</li>
+        <li><span>3</span>Confirmation</li>
+      </ol>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="checkout-layout">
-        <form id="checkout-address" className="address-form" onSubmit={submit}>
+      {step === "address" ? <form id="checkout-address" className="address-form checkout-address-step" onSubmit={event => { event.preventDefault(); setStep("payment"); }}>
           <h2>Delivery address</h2>
           <div className="checkout-address-fields">
             <label className="checkout-field checkout-field-wide">Full name
@@ -148,20 +151,28 @@ export function CheckoutPage({ cart, onPaid }) {
             <label className="checkout-field">City / town
               <input name="city" autoComplete="address-level2" value={address.city} onChange={change} required />
             </label>
-            <label className="checkout-field">District (optional)
-              <input name="district" value={address.district} onChange={change} />
+            <label className="checkout-field">District
+              <input name="district" value={address.district} onChange={change} required />
             </label>
             <label className="checkout-field">State
               <input name="state" autoComplete="address-level1" value={address.state} onChange={change} required />
-            </label>
-            <label className="checkout-field">Email (optional)
-              <input name="email" type="email" autoComplete="email" value={address.email} onChange={change} />
             </label>
             <label className="checkout-field checkout-field-wide">Landmark (optional)
               <input name="landmark" value={address.landmark} onChange={change} />
             </label>
           </div>
-        </form>
+          <button className="btn primary deliver-address-button" type="submit" disabled={!cart.length}>Deliver to this address</button>
+        </form> : <section className="checkout-payment-step">
+        <div className="checkout-delivery-card">
+          <div>
+            <strong>Delivery address</strong>
+            <p>{address.fullName} · {address.phone}</p>
+            <p>{[address.house, address.street, address.landmark, address.city, address.district, address.state, address.pin].filter(Boolean).join(", ")}</p>
+          </div>
+          <button className="checkout-edit-address" type="button" onClick={() => setStep("address")}>Change delivery address</button>
+        </div>
+        <h2>Payment</h2>
+        <div className="checkout-layout">
         <aside className="order-summary">
           <h2>Order summary</h2>
           {cart.map(item => <div className="summary-item" key={item.key}>
@@ -178,9 +189,10 @@ export function CheckoutPage({ cart, onPaid }) {
             </>;
           })()}
           <p>Pay online with UPI, cards, and other Razorpay-enabled methods. Cash on Delivery is not available.</p>
-          <button className="btn primary checkout-button" form="checkout-address" type="submit" disabled={busy || !cart.length}>{busy ? "Processing…" : "Pay securely with Razorpay"}</button>
+          <button className="btn primary checkout-button" type="button" onClick={submit} disabled={busy || !cart.length}>{busy ? "Processing…" : "Pay securely with Razorpay"}</button>
         </aside>
-      </div>
+        </div>
+      </section>}
     </div>
   );
 }
