@@ -96,7 +96,7 @@ button { cursor: pointer; }
 .testimonials blockquote { max-width: 72%; margin: 3px 0 0; }
 .testimonials blockquote p { margin: 0; color: var(--muted); font-size: 0.6875rem; }
 .testimonials blockquote footer { margin-top: 2px; color: #d29a0c; font-size: 0.6875rem; }
-.footer { min-height: 96px; padding: 12px 24px 6px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 15px; color: #25272d; background: url("/nav_bar_image.WebP") center/cover no-repeat; border-bottom: 5px solid #85838a; }
+.footer { min-height: 96px; padding: 12px 24px 6px; display: grid; grid-template-columns: 1.4fr 1fr 1.2fr; gap: 15px; color: #25272d; background: url("/nav_bar_image-1600w.webp") center/cover no-repeat; border-bottom: 5px solid #85838a; }
 .footer-legal { grid-column: 1 / -1; display: flex; justify-content: space-between; padding-top: 5px; border-top: 1px solid #55545c38; color: #55545c; font-size: 0.625rem; }
 .footer h3, .footer h4 { margin: 2px 0 5px; color: #25272d; font-size: 0.75rem; }
 .footer h3 img { display: block; width: 90px; height: 72px; object-fit: contain; object-position: left center; }
@@ -149,8 +149,6 @@ button { cursor: pointer; }
 .cart-item-controls .stepper button[aria-label="Remove item"] { display: grid; place-items: center; color: #b42318; }
 .cart-item-controls .stepper strong { min-width: 24px; font-size: 0.8125rem; text-align: center; }
 .cart-item-controls > b { font-size: 0.75rem; }
-.cart-item-actions { display: flex; align-items: center; gap: 8px; }
-.edit-item, .remove-item { padding: 0; border: 0; background: none; color: var(--purple); font-size: 0.6875rem; }
 .order-summary { padding: 10px; align-self: start; border: 1px solid #e8e2f5; border-radius: 8px; background: white; }
 .order-summary h2 { margin: 0 0 9px; color: var(--ink); font-size: 1rem; }
 .order-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 8px 0; color: var(--muted); font-size: 0.75rem; }
@@ -174,6 +172,7 @@ button { cursor: pointer; }
 .empty-cart { padding: 70px 0; text-align: center; color: var(--muted); }
 .route-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #fff; }
 .route-toolbar button { padding: 5px 8px; border: 0; color: var(--purple); background: transparent; font-weight: 700; }
+.route-loading { min-height: 140px; display: grid; place-items: center; color: var(--muted); }
 .api-error, .form-error { margin: 10px 14px; padding: 10px 12px; border: 1px solid #efb4b4; border-radius: 6px; color: #8c1d1d; background: #fff2f2; }
 .customer-review, .admin-review { margin: 10px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: white; }
 .admin-fulfillment-form select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); font: inherit; }

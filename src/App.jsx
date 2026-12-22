@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { PRODUCTS } from "./catalog.js";
 import { api } from "./api.js";
-import { AdminPage, CheckoutPage, ReviewsOverviewPage } from "./pages.jsx";
+
+const AdminPage = lazy(() => import("./pages.jsx").then(module => ({ default: module.AdminPage })));
+const CheckoutPage = lazy(() => import("./pages.jsx").then(module => ({ default: module.CheckoutPage })));
+const ReviewsOverviewPage = lazy(() => import("./pages.jsx").then(module => ({ default: module.ReviewsOverviewPage })));
 
 const INFO_PAGE_NAMES = ["about", "why", "faqs", "contact"];
 
@@ -53,8 +56,19 @@ function readStored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
 
+function responsiveImageSet(src, hero = false) {
+  const widths = hero ? [480, 800, 1200, 1600, 1852] : [480, 800, 1200];
+  return widths.map(width => `${src.replace(/\.webp$/i, `-${width}w.webp`)} ${width}w`).join(", ");
+}
+
+function ResponsiveImage({ src, alt, sizes = "(max-width: 760px) 82vw, 50vw", ...props }) {
+  const hero = src.includes("landing-page-image");
+  const [width, height] = hero ? [1852, 512] : src.includes("protection") ? [1344, 756] : [1536, 1024];
+  return <img src={src} srcSet={responsiveImageSet(src, hero)} sizes={sizes} width={width} height={height} alt={alt} decoding="async" {...props} />;
+}
+
 function ProductVisual({ product }) {
-  return <img className="product-image" src={product.image} alt={productDisplayName(product)} />;
+  return <ResponsiveImage className="product-image" src={product.image} alt={productDisplayName(product)} loading="lazy" sizes="(max-width: 760px) 82vw, 33vw" />;
 }
 
 function FamilyCustomizer({ initial, onChange, showInstructions = true }) {
@@ -194,7 +208,7 @@ function CustomValuePack({ product, familyDist, setFamilyDist, onDetails, onAdd,
           aria-label="View custom value pack details"
           onClick={event => { event.preventDefault(); onDetails(product); }}
         />
-        <img src={product.image} alt="Custom Value Pack of sanitary pads" />
+        <ResponsiveImage src={product.image} alt="Custom Value Pack of sanitary pads" loading="lazy" sizes="(max-width: 760px) 80vw, 30vw" />
         <div className="custom-value-pack-price"><strong>₹{product.price}</strong>{savings > 0 && <span className="saving-amount">Save ₹{savings}</span>}</div>
         {mixTotal !== 40 && <small className="family-mix-warning" role="status">Select exactly 40 pads to continue.</small>}
         <div className="family-promo-actions">
@@ -341,7 +355,7 @@ function Navbar({ cartCount, menuOpen, setMenuOpen, adminLoggedIn, hideAnnouncem
   return (
     <header>
       <nav className="navbar" ref={navRef}>
-        <button className="brand" onClick={() => go("home")}><img src="/caren-safe-logo.png" alt="CareN Safe" /></button>
+        <button className="brand" onClick={() => go("home")}><img src="/caren-safe-logo.webp" alt="CareN Safe" width="555" height="436" /></button>
         <button className="hamburger" onClick={() => setMenuOpen(v => !v)} aria-label="Toggle navigation"><Icon name={menuOpen ? "close" : "menu"} /></button>
         <div className={`nav-links ${menuOpen ? "open" : ""}`}>
           <button onClick={() => go("about")}>About</button>
@@ -501,6 +515,7 @@ function Storefront() {
       {cartNotice && <div className="cart-notice" role="status" aria-live="polite">{cartNotice}</div>}
 
       <main className={`site-main page-${page}`}>
+        <Suspense fallback={<div className="route-loading" role="status">Loading…</div>}>
         {page !== "home" && page !== "admin" && page !== "checkout" && <div className="route-toolbar"><button onClick={goBack}>← Back</button><button onClick={returnHome}>Home</button></div>}
         {apiError && <p className="api-error" role="alert">{apiError}</p>}
         {page === "home" ? <>
@@ -509,7 +524,7 @@ function Storefront() {
             <span className="eyebrow">CARENSAFE SANITARY PADS</span>
             <h1><span>Designed for Comfort</span><br/><em>Crafted with Pure Cotton</em></h1>
           </div>
-          <div className="hero-art"><img src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" /></div>
+          <div className="hero-art"><ResponsiveImage src="/landing-page-image.webp" alt="Woman enjoying everyday comfort with CareNSafe" loading="eager" fetchPriority="high" sizes="100vw" /></div>
         </section>
 
         <section className="benefits" aria-label="CareNSafe benefits">
@@ -542,10 +557,11 @@ function Storefront() {
           : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
           : INFO_PAGE_NAMES.includes(page) ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}
+        </Suspense>
       </main>
 
       {page === "home" && <footer className="footer" id="contact">
-        <div><h3><img src="/caren-safe-logo.png" alt="CareN Safe" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
+        <div><h3><img src="/caren-safe-logo.webp" alt="CareN Safe" width="555" height="436" loading="lazy" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
         <div><h4>Explore</h4><button onClick={navigateToShop}>Shop</button><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button></div>
         <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
         <div className="footer-legal"><span>© {new Date().getFullYear()} CareNSafe. All rights reserved.</span></div>
@@ -580,7 +596,7 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
       <section className="detail-page-content">
         <div className="detail-gallery">
           <div className="detail-main-image" role="region" aria-label={galleryImages.length > 1 ? "Product image gallery" : "Product image"}>
-            <img key={selectedImage.src} src={selectedImage.src} alt={selectedImage.alt} />
+            <ResponsiveImage key={selectedImage.src} src={selectedImage.src} alt={selectedImage.alt} sizes="(max-width: 760px) 100vw, 50vw" />
           </div>
           <div className="detail-thumbnails" role="group" aria-label="Choose a product image">
             {galleryImages.map((image, index) => (
@@ -592,7 +608,7 @@ function ProductDetailPage({ product, familyDist, setFamilyDist, onAdd, onBuy, o
                 aria-pressed={selectedImageIndex === index}
                 onClick={() => setSelectedGalleryImage({ productId: product.id, index })}
               >
-                <img src={image.src} alt="" />
+                <ResponsiveImage src={image.src} alt="" sizes="100px" loading="lazy" />
               </button>
             ))}
           </div>
@@ -674,7 +690,7 @@ function CartPage({ cart, setCart, subtotal, onHome, onCheckout }) {
       {cart.length === 0 ? <div className="empty-cart"><p>Your cart is empty.</p><button className="btn primary" onClick={onHome}>Continue Shopping</button></div> : <>
         <div className="cart-page-grid">
           <div className="cart-page-items">{cart.map(item=><article className="cart-page-item" key={item.key}>
-            <img src={item.product.image} alt={productDisplayName(item.product)} />
+            <ResponsiveImage src={item.product.image} alt={productDisplayName(item.product)} sizes="70px" loading="lazy" />
             <div className="cart-item-copy"><h2>{productDisplayName(item.product)}</h2><strong>₹{item.product.price}.00</strong>{item.distribution&&<p className="cart-distribution">L: {item.distribution.L} | XL: {item.distribution.XL} | XXL: {item.distribution.XXL}</p>}</div>
             <div className="cart-item-controls"><div className="stepper"><button aria-label={item.quantity === 1 ? "Remove item" : "Decrease quantity"} onClick={()=>item.quantity === 1 ? setCart(prev=>prev.filter(x=>x.key!==item.key)) : setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity-1}:x))}>{item.quantity === 1 ? <Icon name="trash" size={15}/> : "−"}</button><strong>{item.quantity}</strong><button aria-label="Increase quantity" onClick={()=>setCart(prev=>prev.map(x=>x.key===item.key?{...x,quantity:x.quantity+1}:x))}>+</button></div><b>₹{item.product.price*item.quantity}.00</b></div>
           </article>)}</div>
