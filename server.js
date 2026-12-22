@@ -6,7 +6,6 @@ import express from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import mongoose from "mongoose";
-import Razorpay from "razorpay";
 import { makeOrderNumber, publicOrder, razorpayOrderSignature, safeHexEqual, validFamilyDistribution, validateAddress, webhookSignature } from "./server/domain.js";
 import { Order, Product, Review, seedProducts } from "./server/models.js";
 
@@ -114,9 +113,10 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-function getRazorpay() {
+async function getRazorpay() {
   const { RAZORPAY_KEY_ID: key_id, RAZORPAY_KEY_SECRET: key_secret } = process.env;
   if (!key_id || !key_secret) throw Object.assign(new Error("Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."), { status: 503 });
+  const { default: Razorpay } = await import("razorpay");
   return new Razorpay({ key_id, key_secret });
 }
 
@@ -200,7 +200,8 @@ app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
     });
 
     try {
-      const gatewayOrder = await paymentGatewayFactory().orders.create({
+      const gateway = await paymentGatewayFactory();
+      const gatewayOrder = await gateway.orders.create({
         amount: total * 100,
         currency: "INR",
         receipt: orderNumber,
@@ -252,7 +253,8 @@ app.post("/api/payments/verify", paymentLimit, async (req, res, next) => {
     const expected = razorpayOrderSignature(razorpay_order_id, razorpay_payment_id, process.env.RAZORPAY_KEY_SECRET || "");
     if (!safeHexEqual(razorpay_signature, expected)) return res.status(400).json({ error: "Payment signature is invalid." });
 
-    const payment = await paymentGatewayFactory().payments.fetch(razorpay_payment_id);
+    const gateway = await paymentGatewayFactory();
+    const payment = await gateway.payments.fetch(razorpay_payment_id);
     if (payment.order_id !== razorpay_order_id || payment.amount !== order.total * 100 ||
         payment.currency !== "INR" || payment.status !== "captured") {
       return res.status(400).json({ error: "Payment is not captured for the expected amount and order." });
