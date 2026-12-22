@@ -38,6 +38,7 @@ const productSchema = new Schema({
   averageRating: { type: Number, default: 0 },
   reviewCount: { type: Number, default: 0 }
 }, { timestamps: true });
+productSchema.index({ active: 1, type: 1, price: 1 });
 
 const orderItemSchema = new Schema({
   product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
@@ -61,6 +62,8 @@ const shippingUpdateSchema = new Schema({
 
 const orderSchema = new Schema({
   orderNumber: { type: String, required: true, unique: true, index: true },
+  idempotencyKeyHash: { type: String, select: false },
+  idempotencyRequestHash: { type: String, select: false },
   user: { type: Schema.Types.ObjectId, ref: "User", index: true },
   accessTokenHash: { type: String, select: false },
   items: { type: [orderItemSchema], required: true },
@@ -69,30 +72,35 @@ const orderSchema = new Schema({
   shipping: { type: Number, required: true },
   total: { type: Number, required: true },
   currency: { type: String, default: "INR" },
-  paymentStatus: { type: String, enum: ["pending", "paid", "failed", "refunded"], default: "pending", index: true },
+  paymentStatus: { type: String, enum: ["pending", "paid", "failed", "refunded"], default: "pending" },
   fulfillmentStatus: { type: String, enum: ["payment_pending", "processing", "shipped", "out_for_delivery", "delivered", "cancelled"], default: "payment_pending", index: true },
-  razorpayOrderId: { type: String, index: true },
+  razorpayOrderId: { type: String },
   razorpayPaymentId: { type: String },
   carrier: { type: String, trim: true, default: "" },
   trackingNumber: { type: String, trim: true, default: "" },
   trackingUrl: { type: String, trim: true, default: "" },
   shippingUpdates: { type: [shippingUpdateSchema], default: [] }
 }, { timestamps: true });
+orderSchema.index({ razorpayOrderId: 1, paymentStatus: 1 });
+orderSchema.index({ idempotencyKeyHash: 1 }, { unique: true, sparse: true });
+orderSchema.index({ createdAt: -1 });
 
 const reviewSchema = new Schema({
-  product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },
+  product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
   productId: { type: String, required: true, index: true },
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   order: { type: Schema.Types.ObjectId, ref: "Order", required: true, index: true },
   rating: { type: Number, required: true, min: 1, max: 5 },
   title: { type: String, trim: true, maxlength: 120, default: "" },
   body: { type: String, required: true, trim: true, minlength: 5, maxlength: 2000 },
-  status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending", index: true },
+  status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
   moderatedAt: { type: Date },
   moderatedBy: { type: String }
 }, { timestamps: true });
 
 reviewSchema.index({ product: 1, user: 1, order: 1 }, { unique: true });
+reviewSchema.index({ product: 1, status: 1, createdAt: -1 });
+reviewSchema.index({ status: 1, createdAt: 1 });
 
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const Product = mongoose.models.Product || mongoose.model("Product", productSchema);

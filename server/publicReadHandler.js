@@ -59,18 +59,21 @@ export async function handlePublicRead(req, res, routePath) {
   try {
     await connectCatalogDatabase();
     if (normalizedPath === "products") {
-      const products = await Product.find({ active: true }).sort({ type: 1, price: 1 }).lean();
+      const products = await Product.find({ active: true })
+        .select("catalogId name length size type padCount price flow image features averageRating reviewCount")
+        .sort({ type: 1, price: 1 }).lean();
       res.json({ products: products.map(({ _id, catalogId, ...product }) => ({ id: catalogId, ...product, _id })) });
       return true;
     }
 
     const productId = decodeURIComponent(reviewMatch[1]);
-    const product = await Product.findOne({ catalogId: productId, active: true }).select("_id");
+    const product = await Product.findOne({ catalogId: productId, active: true }).select("_id").lean();
     if (!product) {
       res.status(404).json({ error: "Product not found." });
       return true;
     }
     const reviews = await Review.find({ product: product._id, status: "approved" })
+      .select("rating title body createdAt user")
       .sort({ createdAt: -1 }).limit(100).populate("user", "fullName").lean();
     res.json({ reviews: reviews.map(review => ({
       id: review._id,

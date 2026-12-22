@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, jsonBody } from "./api.js";
 
 export function ReviewsOverviewPage({ products }) {
@@ -38,6 +38,7 @@ function loadRazorpayCheckout() {
 }
 
 export function CheckoutPage({ cart, onPaid }) {
+  const idempotencyKeyRef = useRef(null);
   const [address, setAddress] = useState({ fullName: "", phone: "", email: "", house: "", street: "", city: "", district: "", state: "", pin: "", landmark: "" });
   const [error, setError] = useState("");
   const [pinLookupMessage, setPinLookupMessage] = useState("");
@@ -72,8 +73,10 @@ export function CheckoutPage({ cart, onPaid }) {
     setError("");
     setBusy(true);
     try {
+      idempotencyKeyRef.current ||= window.crypto.randomUUID();
       const { order, payment, accessToken } = await api("/api/payments/orders", {
         method: "POST",
+        headers: { "Idempotency-Key": idempotencyKeyRef.current },
         body: jsonBody({
           address,
           items: cart.map(item => ({
@@ -169,7 +172,7 @@ export function CheckoutPage({ cart, onPaid }) {
             <p>{address.fullName} · {address.phone}</p>
             <p>{[address.house, address.street, address.landmark, address.city, address.district, address.state, address.pin].filter(Boolean).join(", ")}</p>
           </div>
-          <button className="checkout-edit-address" type="button" onClick={() => setStep("address")}>Change delivery address</button>
+          <button className="checkout-edit-address" type="button" onClick={() => { idempotencyKeyRef.current = null; setStep("address"); }}>Change delivery address</button>
         </div>
         <h2>Payment</h2>
         <div className="checkout-layout">

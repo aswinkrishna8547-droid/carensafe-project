@@ -13,6 +13,7 @@ const app = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProduction = process.env.NODE_ENV === "production";
 const paymentLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false });
+const adminLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
 let databaseConnection;
 
 function requireConfiguration() {
@@ -55,11 +56,12 @@ app.use((req, res, next) => {
     res.set("Vary", "Origin");
   }
   res.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
-  res.set("Access-Control-Allow-Headers", "Content-Type,X-Admin-Key,X-Order-Access-Token");
+  res.set("Access-Control-Allow-Headers", "Content-Type,Idempotency-Key,X-Admin-Key,X-Order-Access-Token");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 
+// Avoid rate limiting provider retries; signature checks and conditional state updates make deliveries safe to replay.
 app.post("/api/payments/webhook", express.raw({ type: "application/json", limit: "256kb" }), async (req, res, next) => {
   try {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -82,10 +84,7 @@ app.post("/api/payments/webhook", express.raw({ type: "application/json", limit:
       );
       if (order) return res.json({ received: true });
     } else if (event.event === "payment.failed") {
-      await Order.updateOne(
-        { razorpayOrderId: payment.order_id, paymentStatus: "pending" },
-        { $set: { paymentStatus: "failed" } }
-      );
+      // A failed attempt can be followed by another payment attempt on the same order.
     }
     res.json({ received: true });
   } catch (error) {
@@ -125,11 +124,34 @@ export function setPaymentGatewayFactory(factory) {
   paymentGatewayFactory = factory;
 }
 
+function paymentOrderPayload(order, accessToken) {
+  return {
+    order: publicOrder(order),
+    accessToken,
+    payment: {
+      keyId: process.env.RAZORPAY_KEY_ID,
+      orderId: order.razorpayOrderId,
+      amount: order.total * 100,
+      currency: order.currency || "INR",
+      name: "CareNSafe",
+      description: `Order ${order.orderNumber}`,
+      prefill: {
+        name: order.address.fullName,
+        contact: order.address.phone,
+        ...(order.address.email ? { email: order.address.email } : {})
+      },
+      theme: { color: "#4b0ab4" }
+    }
+  };
+}
+
 app.get("/api/health", (req, res) => res.json({ ok: true, database: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
 app.get("/api/products", async (req, res, next) => {
   try {
-    const products = await Product.find({ active: true }).sort({ type: 1, price: 1 }).lean();
+    const products = await Product.find({ active: true })
+      .select("catalogId name length size type padCount price flow image features averageRating reviewCount")
+      .sort({ type: 1, price: 1 }).lean();
     res.json({ products: products.map(({ _id, catalogId, ...product }) => ({ id: catalogId, ...product, _id })) });
   } catch (error) {
     next(error);
@@ -138,9 +160,10 @@ app.get("/api/products", async (req, res, next) => {
 
 app.get("/api/products/:productId/reviews", async (req, res, next) => {
   try {
-    const product = await Product.findOne({ catalogId: req.params.productId, active: true }).select("_id");
+    const product = await Product.findOne({ catalogId: req.params.productId, active: true }).select("_id").lean();
     if (!product) return res.status(404).json({ error: "Product not found." });
     const reviews = await Review.find({ product: product._id, status: "approved" })
+      .select("rating title body createdAt user")
       .sort({ createdAt: -1 }).limit(100).populate("user", "fullName").lean();
     res.json({ reviews: reviews.map(review => ({
       id: review._id,
@@ -157,20 +180,58 @@ app.get("/api/products/:productId/reviews", async (req, res, next) => {
 });
 
 app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
+  let idempotencyKey;
+  let idempotencyKeyHash;
+  let idempotencyRequestHash;
   try {
     const { items, address } = req.body || {};
+    const suppliedKey = req.get("Idempotency-Key");
+    if (!suppliedKey && isProduction) {
+      return res.status(400).json({ error: "An Idempotency-Key is required to start checkout." });
+    }
+    idempotencyKey = suppliedKey || crypto.randomBytes(32).toString("hex");
+    if (!/^(?:[a-f\d]{64}|[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12})$/i.test(idempotencyKey)) {
+      return res.status(400).json({ error: "Idempotency-Key must be a random UUID or 64-character hex value." });
+    }
+    idempotencyKeyHash = crypto.createHash("sha256").update(idempotencyKey).digest("hex");
     if (!validateAddress(address) || !Array.isArray(items) || items.length < 1 || items.length > 30) {
       return res.status(400).json({ error: "A delivery address and at least one cart item are required." });
     }
     const combined = new Map();
     for (const item of items) {
-      if (typeof item.productId !== "string" || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
+      if (!item || typeof item.productId !== "string" || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
         return res.status(400).json({ error: "Cart item is invalid." });
       }
       const existing = combined.get(item.productId);
       if (existing) return res.status(400).json({ error: "Remove duplicate product lines before checkout." });
       combined.set(item.productId, item);
     }
+    const normalizedAddress = Object.fromEntries(
+      ["city", "district", "email", "fullName", "house", "landmark", "phone", "pin", "state", "street"]
+        .map(field => [field, address[field] || ""])
+    );
+    const normalizedItems = items.map(item => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      distribution: item.distribution && typeof item.distribution === "object" && !Array.isArray(item.distribution)
+        ? Object.fromEntries(Object.entries(item.distribution).sort(([a], [b]) => a.localeCompare(b)))
+        : item.distribution || null
+    })).sort((a, b) => a.productId.localeCompare(b.productId));
+    idempotencyRequestHash = crypto.createHash("sha256")
+      .update(JSON.stringify({ address: normalizedAddress, items: normalizedItems })).digest("hex");
+
+    const previousOrder = await Order.findOne({ idempotencyKeyHash })
+      .select("+idempotencyRequestHash").lean();
+    if (previousOrder) {
+      if (previousOrder.idempotencyRequestHash !== idempotencyRequestHash) {
+        return res.status(409).json({ error: "This Idempotency-Key was already used with different checkout details." });
+      }
+      if (previousOrder.paymentStatus === "pending" && previousOrder.razorpayOrderId) {
+        return res.status(200).json(paymentOrderPayload(previousOrder, idempotencyKeyHash));
+      }
+      return res.status(409).json({ error: "This checkout request is already being processed. Retry with the same key, or start a new checkout if it failed." });
+    }
+
     const products = await Product.find({ catalogId: { $in: [...combined.keys()] }, active: true });
     if (products.length !== combined.size) return res.status(400).json({ error: "A product is unavailable. Refresh your cart and try again." });
 
@@ -192,9 +253,10 @@ app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
     const shipping = subtotal > 390 ? 0 : 25;
     const total = subtotal + shipping;
     const orderNumber = makeOrderNumber();
-    const accessToken = crypto.randomBytes(32).toString("hex");
+    const accessToken = idempotencyKeyHash;
     const order = await Order.create({
       orderNumber, accessTokenHash: crypto.createHash("sha256").update(accessToken).digest("hex"),
+      idempotencyKeyHash, idempotencyRequestHash,
       items: orderItems, address,
       subtotal, shipping, total, fulfillmentStatus: "payment_pending"
     });
@@ -209,30 +271,29 @@ app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
       });
       order.razorpayOrderId = gatewayOrder.id;
       await order.save();
-      res.status(201).json({
-        order: publicOrder(order),
-        accessToken,
-        payment: {
-          keyId: process.env.RAZORPAY_KEY_ID,
-          orderId: gatewayOrder.id,
-          amount: gatewayOrder.amount,
-          currency: gatewayOrder.currency,
-          name: "CareNSafe",
-          description: `Order ${orderNumber}`,
-          prefill: {
-            name: address.fullName,
-            contact: address.phone,
-            ...(address.email ? { email: address.email } : {})
-          },
-          theme: { color: "#4b0ab4" }
-        }
-      });
+      res.status(201).json(paymentOrderPayload(order, accessToken));
     } catch (error) {
       order.paymentStatus = "failed";
       await order.save();
       throw error;
     }
   } catch (error) {
+    if (error.code === 11000 && idempotencyKeyHash) {
+      try {
+        const previousOrder = await Order.findOne({ idempotencyKeyHash }).select("+idempotencyRequestHash").lean();
+        if (previousOrder) {
+          if (previousOrder.idempotencyRequestHash !== idempotencyRequestHash) {
+            return res.status(409).json({ error: "This Idempotency-Key was already used with different checkout details." });
+          }
+          if (previousOrder.paymentStatus === "pending" && previousOrder.razorpayOrderId) {
+            return res.status(200).json(paymentOrderPayload(previousOrder, idempotencyKeyHash));
+          }
+          return res.status(409).json({ error: "This checkout request is already being processed. Retry with the same key." });
+        }
+      } catch (lookupError) {
+        return next(lookupError);
+      }
+    }
     next(error);
   }
 });
@@ -243,7 +304,9 @@ app.post("/api/payments/verify", paymentLimit, async (req, res, next) => {
     if (![orderNumber, razorpay_order_id, razorpay_payment_id, razorpay_signature].every(value => typeof value === "string")) {
       return res.status(400).json({ error: "Missing payment verification details." });
     }
-    const order = await Order.findOne({ orderNumber }).select("+accessTokenHash");
+    const order = await Order.findOne({ orderNumber })
+      .select("_id orderNumber items address subtotal shipping total currency paymentStatus fulfillmentStatus carrier trackingNumber trackingUrl shippingUpdates createdAt updatedAt +accessTokenHash")
+      .lean();
     if (!order || !hasOrderAccess(req, order) || order.razorpayOrderId !== razorpay_order_id) {
       return res.status(404).json({ error: "Order not found." });
     }
@@ -268,6 +331,9 @@ app.post("/api/payments/verify", paymentLimit, async (req, res, next) => {
     if (!paidOrder) {
       const current = await Order.findById(order._id);
       if (current?.paymentStatus !== "paid") return res.status(409).json({ error: "Order payment state changed. Contact support." });
+      if (current.razorpayPaymentId !== razorpay_payment_id) {
+        return res.status(409).json({ error: "This order was already paid with another transaction. Contact support before retrying." });
+      }
       return res.json({ order: publicOrder(current) });
     }
     res.json({ order: publicOrder(paidOrder) });
@@ -278,7 +344,9 @@ app.post("/api/payments/verify", paymentLimit, async (req, res, next) => {
 
 app.get("/api/orders/:orderNumber", async (req, res, next) => {
   try {
-    const order = await Order.findOne({ orderNumber: req.params.orderNumber }).select("+accessTokenHash");
+    const order = await Order.findOne({ orderNumber: req.params.orderNumber })
+      .select("_id orderNumber items address subtotal shipping total currency paymentStatus fulfillmentStatus carrier trackingNumber trackingUrl shippingUpdates createdAt updatedAt +accessTokenHash")
+      .lean();
     if (!order || !hasOrderAccess(req, order)) return res.status(404).json({ error: "Order not found." });
     res.json({ order: publicOrder(order) });
   } catch (error) {
@@ -286,16 +354,18 @@ app.get("/api/orders/:orderNumber", async (req, res, next) => {
   }
 });
 
-app.get("/api/admin/orders", requireAdmin, async (req, res, next) => {
+app.get("/api/admin/orders", adminLimit, requireAdmin, async (req, res, next) => {
   try {
-    const orders = await Order.find().sort({ createdAt: -1 }).limit(200).populate("user", "fullName email").lean();
+    const orders = await Order.find()
+      .select("_id orderNumber items address subtotal shipping total currency paymentStatus fulfillmentStatus carrier trackingNumber trackingUrl shippingUpdates createdAt updatedAt user")
+      .sort({ createdAt: -1 }).limit(200).populate("user", "fullName email").lean();
     res.json({ orders: orders.map(order => ({ ...publicOrder(order), customer: order.user })) });
   } catch (error) {
     next(error);
   }
 });
 
-app.delete("/api/admin/orders/:orderNumber", requireAdmin, async (req, res, next) => {
+app.delete("/api/admin/orders/:orderNumber", adminLimit, requireAdmin, async (req, res, next) => {
   try {
     const order = await Order.findOne({ orderNumber: req.params.orderNumber });
     if (!order) return res.status(404).json({ error: "Order not found." });
@@ -307,7 +377,7 @@ app.delete("/api/admin/orders/:orderNumber", requireAdmin, async (req, res, next
   }
 });
 
-app.patch("/api/admin/orders/:orderNumber/fulfillment", requireAdmin, async (req, res, next) => {
+app.patch("/api/admin/orders/:orderNumber/fulfillment", adminLimit, requireAdmin, async (req, res, next) => {
   try {
     const { status, message = "" } = req.body || {};
     const { carrier, trackingNumber, trackingUrl } = req.body || {};
@@ -353,9 +423,9 @@ app.patch("/api/admin/orders/:orderNumber/fulfillment", requireAdmin, async (req
   }
 });
 
-app.get("/api/admin/reviews", requireAdmin, async (req, res, next) => {
+app.get("/api/admin/reviews", adminLimit, requireAdmin, async (req, res, next) => {
   try {
-    const reviews = await Review.find({ status: "pending" }).sort({ createdAt: 1 })
+    const reviews = await Review.find({ status: "pending" }).select("_id productId rating title body createdAt user order").sort({ createdAt: 1 })
       .populate("user", "fullName email").populate("order", "orderNumber").lean();
     res.json({ reviews: reviews.map(review => ({
       id: review._id, productId: review.productId, rating: review.rating, title: review.title,
@@ -366,7 +436,7 @@ app.get("/api/admin/reviews", requireAdmin, async (req, res, next) => {
   }
 });
 
-app.patch("/api/admin/reviews/:reviewId", requireAdmin, async (req, res, next) => {
+app.patch("/api/admin/reviews/:reviewId", adminLimit, requireAdmin, async (req, res, next) => {
   try {
     const { status } = req.body || {};
     if (!["approved", "rejected"].includes(status)) return res.status(400).json({ error: "Review status must be approved or rejected." });
