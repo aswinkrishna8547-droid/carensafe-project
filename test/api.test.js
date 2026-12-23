@@ -118,6 +118,9 @@ test("checkout, verified payment, fulfillment, and review moderation work end to
   const approved = await client.get("/api/products/value-l/reviews").expect(200);
   assert.equal(approved.body.reviews.length, 1);
   assert.equal(approved.body.reviews[0].verifiedPurchase, true);
+  const homeReviews = await client.get("/api/reviews/home").expect(200);
+  assert.equal(homeReviews.body.reviews.length, 1);
+  assert.equal(homeReviews.body.reviews[0].body, "Comfortable for everyday use.");
   const updatedProducts = await client.get("/api/products").expect(200);
   assert.equal(updatedProducts.body.products.find(item => item.id === "value-l").averageRating, 5);
 

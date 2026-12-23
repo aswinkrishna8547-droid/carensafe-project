@@ -179,6 +179,25 @@ app.get("/api/products/:productId/reviews", async (req, res, next) => {
   }
 });
 
+app.get("/api/reviews/home", async (req, res, next) => {
+  try {
+    const reviews = await Review.find({ status: "approved" })
+      .select("rating title body createdAt user")
+      .sort({ createdAt: -1 }).limit(3).populate("user", "fullName").lean();
+    res.json({ reviews: reviews.map(review => ({
+      id: review._id,
+      name: review.user?.fullName || "Verified customer",
+      rating: review.rating,
+      title: review.title,
+      body: review.body,
+      createdAt: review.createdAt,
+      verifiedPurchase: true
+    })) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
   let idempotencyKey;
   let idempotencyKeyHash;

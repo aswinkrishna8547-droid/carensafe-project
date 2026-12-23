@@ -232,10 +232,10 @@ function HomeReviews({ products, onViewAll }) {
       return;
     }
     let active = true;
-    Promise.all(eligible.map(product => api(`/api/products/${encodeURIComponent(product.id)}/reviews`)))
-      .then(results => {
+    api("/api/reviews/home")
+      .then(result => {
         if (active) {
-          setReviews(results.flatMap(result => result.reviews));
+          setReviews(result.reviews);
           setError("");
         }
       })

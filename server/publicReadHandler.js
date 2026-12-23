@@ -44,7 +44,8 @@ function applyCors(req, res) {
 export async function handlePublicRead(req, res, routePath) {
   const normalizedPath = String(routePath || "").replace(/^\/+/, "");
   const reviewMatch = normalizedPath.match(/^products\/([^/]+)\/reviews$/);
-  if (normalizedPath !== "products" && !reviewMatch) return false;
+  const isHomeReviews = normalizedPath === "reviews/home";
+  if (normalizedPath !== "products" && !reviewMatch && !isHomeReviews) return false;
   if (!applyCors(req, res)) return true;
   if (req.method === "OPTIONS") {
     res.status(204).end();
@@ -63,6 +64,22 @@ export async function handlePublicRead(req, res, routePath) {
         .select("catalogId name length size type padCount price flow image features averageRating reviewCount")
         .sort({ type: 1, price: 1 }).lean();
       res.json({ products: products.map(({ _id, catalogId, ...product }) => ({ id: catalogId, ...product, _id })) });
+      return true;
+    }
+
+    if (isHomeReviews) {
+      const reviews = await Review.find({ status: "approved" })
+        .select("rating title body createdAt user")
+        .sort({ createdAt: -1 }).limit(3).populate("user", "fullName").lean();
+      res.json({ reviews: reviews.map(review => ({
+        id: review._id,
+        name: review.user?.fullName || "Verified customer",
+        rating: review.rating,
+        title: review.title,
+        body: review.body,
+        createdAt: review.createdAt,
+        verifiedPurchase: true
+      })) });
       return true;
     }
 
