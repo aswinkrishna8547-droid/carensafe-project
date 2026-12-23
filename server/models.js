@@ -25,6 +25,7 @@ const userSchema = new Schema({
 
 const productSchema = new Schema({
   catalogId: { type: String, required: true, unique: true, index: true },
+  sku: { type: String, required: true, unique: true, index: true },
   name: { type: String, required: true },
   length: { type: String, required: true },
   size: { type: String, required: true },
@@ -43,6 +44,7 @@ productSchema.index({ active: 1, type: 1, price: 1 });
 const orderItemSchema = new Schema({
   product: { type: Schema.Types.ObjectId, ref: "Product", required: true },
   productId: { type: String, required: true },
+  sku: { type: String, required: true },
   name: { type: String, required: true },
   image: { type: String, required: true },
   quantity: { type: Number, required: true, min: 1 },
@@ -110,6 +112,7 @@ export const Review = mongoose.models.Review || mongoose.model("Review", reviewS
 export async function seedProducts() {
   for (const product of PRODUCTS) {
     const { id, ...fields } = product;
-    await Product.updateOne({ catalogId: id }, { $setOnInsert: { catalogId: id, ...fields } }, { upsert: true });
+    const { sku, ...insertFields } = fields;
+    await Product.updateOne({ catalogId: id }, { $set: { sku }, $setOnInsert: { catalogId: id, ...insertFields } }, { upsert: true });
   }
 }

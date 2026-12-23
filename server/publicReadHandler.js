@@ -61,7 +61,7 @@ export async function handlePublicRead(req, res, routePath) {
     await connectCatalogDatabase();
     if (normalizedPath === "products") {
       const products = await Product.find({ active: true })
-        .select("catalogId name length size type padCount price flow image features averageRating reviewCount")
+        .select("catalogId sku name length size type padCount price flow image features averageRating reviewCount")
         .sort({ type: 1, price: 1 }).lean();
       res.json({ products: products.map(({ _id, catalogId, ...product }) => ({ id: catalogId, ...product, _id })) });
       return true;

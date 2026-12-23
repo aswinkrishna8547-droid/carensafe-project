@@ -431,7 +431,7 @@ export function AdminPage({ onAuthStateChange = () => {} }) {
                         return items.length > 0 && <div key={group.type}>
                           <h4>{group.label}</h4>
                           {items.map((item, index) => <p key={`${item.productId}-${index}`}>
-                            <b>{item.name}</b> · Qty {item.quantity} · ₹{item.unitPrice} each
+                            <b>{item.name}</b> · SKU: {item.sku || "—"} · Qty {item.quantity} · ₹{item.unitPrice} each
                             {item.distribution && ` · L ${item.distribution.L}, XL ${item.distribution.XL}, XXL ${item.distribution.XXL}`}
                           </p>)}
                         </div>;

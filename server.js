@@ -150,7 +150,7 @@ app.get("/api/health", (req, res) => res.json({ ok: true, database: mongoose.con
 app.get("/api/products", async (req, res, next) => {
   try {
     const products = await Product.find({ active: true })
-      .select("catalogId name length size type padCount price flow image features averageRating reviewCount")
+      .select("catalogId sku name length size type padCount price flow image features averageRating reviewCount")
       .sort({ type: 1, price: 1 }).lean();
     res.json({ products: products.map(({ _id, catalogId, ...product }) => ({ id: catalogId, ...product, _id })) });
   } catch (error) {
@@ -264,7 +264,7 @@ app.post("/api/payments/orders", paymentLimit, async (req, res, next) => {
         throw Object.assign(new Error("Only Custom Value Packs accept a size distribution."), { status: 400 });
       }
       return {
-        product: product._id, productId: product.catalogId, name: product.name, image: product.image,
+        product: product._id, productId: product.catalogId, sku: product.sku, name: product.name, image: product.image,
         quantity: cartItem.quantity, unitPrice: product.price, distribution
       };
     });

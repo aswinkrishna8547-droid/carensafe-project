@@ -49,6 +49,7 @@ export function publicOrder(order) {
     orderNumber: order.orderNumber,
     items: order.items.map(item => ({
       productId: item.productId,
+      sku: item.sku,
       name: item.name,
       image: item.image,
       quantity: item.quantity,
