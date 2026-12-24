@@ -17,6 +17,7 @@ function getPageFromPath(pathname) {
   if (pathname === "/admin") return "admin";
   if (pathname === "/about" || pathname === "/why" || pathname === "/faqs" || pathname === "/contact") return pathname.slice(1);
   if (pathname === "/privacy-policy") return "privacy-policy";
+  if (pathname === "/return-policy") return "return-policy";
   if (pathname === "/terms-and-conditions") return "terms-and-conditions";
   if (/^\/products\/[^/]+\/reviews$/.test(pathname)) return "product-reviews";
   if (/^\/products\/[^/]+$/.test(pathname)) return "detail";
@@ -261,11 +262,20 @@ function HomeReviews({ products, onViewAll }) {
 
 function LegalDraftPage({ page }) {
   const privacy = page === "privacy-policy";
+  const returns = page === "return-policy";
   return (
     <section className="store-page legal-draft-page">
-      <h1>{privacy ? "Privacy Policy" : "Terms and Conditions"}</h1>
+      <h1>{privacy ? "Privacy Policy" : returns ? "Return and Refund Policy" : "Terms and Conditions"}</h1>
       <p className="draft-notice">Draft for owner review — this is not final legal copy and should not be published until reviewed and completed.</p>
-      {privacy ? <>
+      {returns ? <>
+        <h2>Returns</h2>
+        <p>We do not accept returns for change of mind or preference. Every order is checked twice before dispatch to confirm that the product matches the order.</p>
+        <p>If an item is defective, damaged, or different from what you ordered, contact CareNSafe with your order number and details so we can review and resolve the issue in line with applicable consumer law.</p>
+        <h2>Refunds and replacements</h2>
+        <p>Where a refund or replacement is required under applicable consumer law, CareNSafe will arrange the appropriate resolution. Approved refunds are returned through the original payment method.</p>
+        <h2>Before publication</h2>
+        <p>Add a verified support email or phone number and confirm the complaint and refund handling process with the business owner and legal adviser.</p>
+      </> : privacy ? <>
         <h2>Information used for orders</h2>
         <p>When you place an order, CareNSafe processes your name, phone number, delivery address, order contents, and payment and fulfillment status to create and deliver the order. Email is optional.</p>
         <p>When you enter a PIN code during checkout, it is sent to the third-party lookup service at api.postalpincode.in to prefill city, district, and state.</p>
@@ -397,7 +407,7 @@ function Storefront() {
     const paths = {
       home: "/", shop: "/#choose-size", cart: "/cart", checkout: "/checkout",
       admin: "/admin", about: "/about", why: "/why", faqs: "/faqs", reviews: "/reviews",
-      contact: "/contact", "privacy-policy": "/privacy-policy", "terms-and-conditions": "/terms-and-conditions"
+      contact: "/contact", "privacy-policy": "/privacy-policy", "return-policy": "/return-policy", "terms-and-conditions": "/terms-and-conditions"
     };
     const path = nextPage === "detail" || nextPage === "product-reviews"
       ? `/products/${encodeURIComponent(identifier || selectedProduct?.id || "family")}${nextPage === "product-reviews" ? "/reviews" : ""}`
@@ -554,7 +564,7 @@ function Storefront() {
           : page === "order-detail" ? <OrderTrackingPage orderNumber={decodeURIComponent(location.pathname.split("/")[2] || "")} accessToken={location.state?.accessToken} />
           : page === "reviews" ? <ReviewsOverviewPage products={products} />
           : page === "admin" ? <AdminPage onAuthStateChange={setAdminLoggedIn} />
-          : page === "privacy-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
+          : page === "privacy-policy" || page === "return-policy" || page === "terms-and-conditions" ? <LegalDraftPage page={page} />
           : INFO_PAGE_NAMES.includes(page) ? <InfoPage page={page} onHome={navigateToShop} />
           : <section className="store-page"><h1>Page not found</h1><button className="btn primary" onClick={returnHome}>Return to CareNSafe</button></section>}
         </Suspense>
@@ -563,7 +573,7 @@ function Storefront() {
       {page === "home" && <footer className="footer" id="contact">
         <div><h3><img src="/caren-safe-logo.webp" alt="CareN Safe" width="555" height="436" loading="lazy" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
         <div><h4>Explore</h4><button onClick={navigateToShop}>Shop</button><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button></div>
-        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
+        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/return-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("return-policy"); }}>Return and Refund Policy <span className="draft-link">(draft)</span></a><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
         <div className="footer-legal"><span>© {new Date().getFullYear()} CareNSafe. All rights reserved.</span></div>
       </footer>}
     </>
