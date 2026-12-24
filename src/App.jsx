@@ -270,11 +270,9 @@ function LegalDraftPage({ page }) {
       {returns ? <>
         <h2>Returns</h2>
         <p>We do not accept returns for change of mind or preference. Every order is checked twice before dispatch to confirm that the product matches the order.</p>
-        <p>If an item is defective, damaged, or different from what you ordered, contact CareNSafe with your order number and details so we can review and resolve the issue in line with applicable consumer law.</p>
+        <p>If an item is defective, damaged, or different from what you ordered, email <a href="mailto:essencemakeinindia@gmail.com">essencemakeinindia@gmail.com</a> with your order number and details. We will provide a refund or replacement as appropriate.</p>
         <h2>Refunds and replacements</h2>
-        <p>Where a refund or replacement is required under applicable consumer law, CareNSafe will arrange the appropriate resolution. Approved refunds are returned through the original payment method.</p>
-        <h2>Before publication</h2>
-        <p>Add a verified support email or phone number and confirm the complaint and refund handling process with the business owner and legal adviser.</p>
+        <p>Where a refund or replacement is required under applicable consumer law, We will arrange the appropriate resolution. Approved refunds are returned through the original payment method.</p>
       </> : privacy ? <>
         <h2>Information used for orders</h2>
         <p>When you place an order, CareNSafe processes your name, phone number, delivery address, order contents, and payment and fulfillment status to create and deliver the order. Email is optional.</p>
@@ -337,7 +335,7 @@ function InfoPage({ page, onHome }) {
       )}
       {page === "contact" && (
         <div className="info-page-panels">
-          <section><h2>Customer support</h2><p>For order and product support, keep your order number to check payment and shipping updates. For other support channels, add your verified business contact details before publishing.</p></section>
+          <section><h2>Customer support and complaints</h2><p>For order support, product questions, or complaints, email <a href="mailto:essencemakeinindia@gmail.com">essencemakeinindia@gmail.com</a>. Include your order number and a description of the issue so we can help.</p></section>
           <section><h2>Order tracking</h2><p>Your order status and shipment updates appear after checkout. Keep your order number if you need to contact support.</p></section>
         </div>
       )}
@@ -573,7 +571,7 @@ function Storefront() {
       {page === "home" && <footer className="footer" id="contact">
         <div><h3><img src="/caren-safe-logo.webp" alt="CareN Safe" width="555" height="436" loading="lazy" /></h3><p>Comfort, confidence, and care for every cycle.</p></div>
         <div><h4>Explore</h4><button onClick={navigateToShop}>Shop</button><button onClick={()=>navigateToInfoPage("about")}>About</button><button onClick={()=>navigateToInfoPage("faqs")}>FAQs</button></div>
-        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="/return-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("return-policy"); }}>Return and Refund Policy <span className="draft-link">(draft)</span></a><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
+        <div><h4>Support</h4><button onClick={()=>navigateToInfoPage("contact")}>Contact &amp; Support</button><a href="mailto:essencemakeinindia@gmail.com">essencemakeinindia@gmail.com</a><a href="/return-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("return-policy"); }}>Return and Refund Policy <span className="draft-link">(draft)</span></a><a href="/privacy-policy" onClick={event => { event.preventDefault(); navigateToInfoPage("privacy-policy"); }}>Privacy Policy <span className="draft-link">(draft)</span></a><a href="/terms-and-conditions" onClick={event => { event.preventDefault(); navigateToInfoPage("terms-and-conditions"); }}>Terms and Conditions <span className="draft-link">(draft)</span></a></div>
         <div className="footer-legal"><span>© {new Date().getFullYear()} CareNSafe. All rights reserved.</span></div>
       </footer>}
     </>
